@@ -61,11 +61,13 @@ import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 THREE.ColorManagement.enabled=false; /* warna peta tetap sama seperti sebelumnya */
 const RAD=Math.PI/180;
 const CONFIG={
- /* drift (kecepatan dalam km/h, sudut dalam radian) */
- maxSudutDrift:40*RAD,kecepatanMasukDrift:15,kecepatanKeluarDrift:10,belokNormal:1.6,belokDrift:1.8,
- tenagaMesin:13,gayaRem:22,gesekDrift:3,
+ /* drift: sudut radian, kecepatan km/h */
+ maxDriftAngle:.65,belokNormal:1.5,belokDrift:2.2,waktuMasuk:.35,waktuCounter:.4,waktuLurus:.5,
+ speedMasukDrift:20,speedKeluarDrift:15,topSpeed:95,akselerasi:7,gayaRem:24,rugiDriftGas:8,rugiDriftLepas:18,
  /* setelan kamera */
- cameraDistance:5.2,cameraHeight:1.9,cameraFollowSpeed:3.5,cameraMaxLag:15*RAD,cameraLookAhead:7};
+ cameraDistance:5.5,cameraHeight:2,cameraFollowSpeed:2.2,cameraMaxLag:20*Math.PI/180,cameraLookAhead:6,
+ /* suspensi */
+ pivotBodi:.35,pegas:90,redaman:12};
 const T=THREE,V=(x,y,z)=>new T.Vector3(x,y,z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a),$=id=>document.getElementById(id);
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);
@@ -211,7 +213,7 @@ function build(){
  /* napakkan ban ke aspal, bodi ikut */
  const dy=wheels.length?wheels.reduce((t,w)=>t+w.dy,0)/wheels.length:0;
  wrap.position.y+=dy;wheels.forEach(w=>w.piv.position.y+=dy);
- shell=wrap;body.add(wrap);wheels.forEach(w=>car.add(w.piv));
+ shell=wrap;body.add(wrap);body.position.y=CONFIG.pivotBodi;wrap.position.y-=CONFIG.pivotBodi; /* bodi terpisah dari ban */wheels.forEach(w=>car.add(w.piv));
  $('dbg').textContent='Ban ketemu: '+wheels.length+'/4\n'+head.join('\n')+'\n\nSEMUA NODE ('+tree.length+'):\n'+tree.join('\n');
  if(wheels.length<4)$('dbg').style.display='block'}
 const draco=new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
@@ -289,9 +291,10 @@ function engine(dt,sp,slip){
 /* ===== FISIKA ===== */
 const C={x:0,y:0,z:0,h:0,vx:0,vz:0,vy:0,yaw:0,i:0,steer:0,drift:false,air:false,dir:0};
 let score=0,combo=0,idle=0,mult=1,prevHeld=false,cameraYaw=null,camDist=CONFIG.cameraDistance,fov=62;
-const lookOff=V(),lookWant=V();
+const lookOff=V(),lookWant=V(),camOff=V(),camWant=V();
+const sus={r:0,rv:0,p:0,pv:0,y:0,yv:0,v:0,air:false};
 const wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a));
-function reset(){const i=C.i||startI;Object.assign(C,{x:pts[i].x,z:pts[i].z,y:pts[i].y,h:Math.atan2(tan[i].x,tan[i].z),vx:0,vz:0,vy:0,yaw:0,steer:0,drift:false,air:false,dir:0,speed:0,sd:0,spin:0,grace:0,i});combo=0;last=[null,null];cameraYaw=null}
+function reset(){const i=C.i||startI;Object.assign(C,{x:pts[i].x,z:pts[i].z,y:pts[i].y,h:Math.atan2(tan[i].x,tan[i].z),vx:0,vz:0,vy:0,yaw:0,steer:0,drift:false,air:false,dir:0,speed:0,my:Math.atan2(tan[i].x,tan[i].z),da:0,grace:0,i});combo=0;last=[null,null];cameraYaw=null}
 C.i=startI;reset();
 function find(x,z){let b=C.i,bd=1e9;for(let k=-15;k<=15;k++){const i=(C.i+k+N)%N,d=(pts[i].x-x)**2+(pts[i].z-z)**2;if(d<bd){bd=d;b=i}}return b}
 function gh(x,z){const i=find(x,z),p=pts[i],dx=x-p.x,dz=z-p.z,a=(dx*tan[i].x+dz*tan[i].z)/DS,u=dx*rgt[i].x+dz*rgt[i].z,j=(i+(a<0?N-1:1))%N,f=Math.min(Math.abs(a),1);
@@ -299,54 +302,54 @@ function gh(x,z){const i=find(x,z),p=pts[i],dx=x-p.x,dz=z-p.z,a=(dx*tan[i].x+dz*
 function lose(){score=0;combo=0;mult=1;C.drift=false}
 const toward=(a,b,m)=>a+clamp(b-a,-m,m);
 function step(dt){
- const raw=inp.R-inp.L,held=!!(inp.HB||inp.DRF);
+ const raw=inp.R-inp.L,held=!!(inp.HB||inp.DRF),M=CONFIG.maxDriftAngle,top=CONFIG.topSpeed/3.6;
  C.steer+=(raw-C.steer)*Math.min(1,dt*9);
- let v=C.speed;const kmh=Math.abs(v)*3.6,M=CONFIG.maxSudutDrift;
+ let v=C.speed;const kmh=Math.abs(v)*3.6;
  if(!C.air){
-  /* masuk drift, atau flick pindah sisi saat tombol drift ditekan ulang */
-  if(held&&raw&&v>0&&kmh>CONFIG.kecepatanMasukDrift&&(!C.drift||(!prevHeld&&-raw!==C.dir))){C.drift=true;C.dir=-raw;C.grace=.6}
+  if(!C.drift&&held&&raw&&v>0&&kmh>CONFIG.speedMasukDrift){C.drift=true;C.dir=-raw;C.grace=.6}
   C.grace=Math.max(0,C.grace-dt);
-  const k=-C.steer*C.dir; /* + searah drift, - counter steer */
-  let goal=0,rate=C.drift?(inp.GAS?.3:1.2):1.6;
-  if(C.drift&&held&&(inp.GAS||C.grace>0)){
-   if(k<-.3){goal=8*RAD;rate=.45}
-   else{goal=k>.3?M:M*.8;rate=Math.abs(C.sd)<goal?1.6:.6}}
-  else if(C.drift&&k<-.3)rate+=.3;
-  C.sd=toward(C.sd,goal*C.dir,rate*dt);
-  if(C.drift&&(kmh<CONFIG.kecepatanKeluarDrift||v<0||(!held&&Math.abs(C.sd)<.06)))C.drift=false;
-  const turn=CONFIG.belokNormal*(C.drift?CONFIG.belokDrift:1)*clamp(v/8,-1,1)/(1+Math.abs(v)/35);
-  C.yaw+=(-C.steer*turn-C.yaw)*Math.min(1,dt*10);
-  if(C.drift){
-   if(inp.GAS)v+=CONFIG.tenagaMesin*.5*Math.max(0,1-v/35)*dt;
-   v-=CONFIG.gesekDrift*Math.abs(Math.sin(C.sd))/Math.sin(M)*dt;
-  }else{
-   if(inp.GAS&&cut===0)v+=CONFIG.tenagaMesin*Math.max(0,1-v/52)*dt;
-   if(inp.HB&&Math.abs(v)>.3)v-=Math.sign(v)*5*dt}
-  if(inp.BRK)v-=(v>.5?CONFIG.gayaRem:v>-9?6:0)*dt;
-  v-=v*.06*dt;if(!inp.GAS&&!inp.BRK&&Math.abs(v)<.6)v*=.9;
-  const i=C.i,sl=(pts[(i+1)%N].y-pts[(i+N-1)%N].y)/(2*DS);
-  v-=9.8*clamp(sl,-.2,.2)*(Math.sin(C.h)*tan[i].x+Math.cos(C.h)*tan[i].z)*dt*.6}
- prevHeld=held;
- C.spin*=Math.exp(-2.5*dt);
- C.h+=(C.yaw+C.spin)*dt;
- let phi=C.h-C.sd;
- C.vx=Math.sin(phi)*v;C.vz=Math.cos(phi)*v;C.x+=C.vx*dt;C.z+=C.vz*dt;C.i=find(C.x,C.z);
- /* tembok */
+  const on=C.drift&&held&&(inp.GAS||C.grace>0);
+  if(on){
+   if(raw&&-raw!==C.dir){C.da=toward(C.da,0,M/CONFIG.waktuCounter*dt);if(Math.abs(C.da)<.02){C.dir=-raw;C.grace=.6}}
+   else C.da=toward(C.da,C.dir*M,M/CONFIG.waktuMasuk*dt)}
+  else C.da=toward(C.da,0,M/CONFIG.waktuLurus*dt);
+  C.da=clamp(C.da,-M,M);
+  if(C.drift&&(v<0||kmh<CONFIG.speedKeluarDrift||(!on&&Math.abs(C.da)<.02)))C.drift=false;
+  C.yaw=-C.steer*(C.drift?CONFIG.belokDrift:CONFIG.belokNormal)*clamp(v/8,-1,1);
+  if(C.drift&&Math.abs(C.da)>.2)v-=(inp.GAS?CONFIG.rugiDriftGas:CONFIG.rugiDriftLepas)/3.6*dt;
+  else{if(inp.GAS&&cut===0)v+=CONFIG.akselerasi*Math.max(0,1-(v/top)**2)*dt;v-=v*(inp.GAS?0:.15)*dt}
+  if(inp.HB&&!C.drift&&Math.abs(v)>.3)v-=Math.sign(v)*6*dt;
+  if(inp.BRK)v-=(v>.5?CONFIG.gayaRem:v>-7?6:0)*dt;
+  if(!inp.GAS&&!inp.BRK&&Math.abs(v)<.6)v*=.9;
+  v=Math.min(v,top)}
+ else C.yaw=0;
+ C.my+=C.yaw*dt;C.h=C.my+C.da;
+ /* posisi HANYA mengikuti moveYaw */
+ C.vx=Math.sin(C.my)*v;C.vz=Math.cos(C.my)*v;C.x+=C.vx*dt;C.z+=C.vz*dt;C.i=find(C.x,C.z);
  const i=C.i,r=rgt[i],u=(C.x-pts[i].x)*r.x+(C.z-pts[i].z)*r.z;
  if(Math.abs(u)>9){const s=Math.sign(u),ex=(Math.abs(u)-9)*s;C.x-=r.x*ex;C.z-=r.z*ex;
   const vn=(C.vx*r.x+C.vz*r.z)*s;
-  if(vn>0){C.vx-=r.x*s*vn*1.35;C.vz-=r.z*s*vn*1.35;
-   if(vn>2.5){C.vx*=.7;C.vz*=.7;C.yaw*=.4;C.sd*=.3;lose();if(snd)snd.shot('lowpass',220,.6,.3);if(navigator.vibrate)navigator.vibrate(80)}
-   if(vn>9)C.spin=(Math.random()<.5?-1:1)*5;
-   v=C.vx*Math.sin(phi)+C.vz*Math.cos(phi)}}
+  if(vn>0){C.vx-=r.x*s*vn*1.25;C.vz-=r.z*s*vn*1.25;
+   if(v>0)C.my=Math.atan2(C.vx,C.vz);else C.my=Math.atan2(-C.vx,-C.vz);
+   if(vn>2.5){v*=.7;C.da*=.4;sus.yv-=.4;lose();if(snd)snd.shot('lowpass',220,.6,.3);if(navigator.vibrate)navigator.vibrate(80)}}}
  C.speed=v;
  const gy=gh(C.x,C.z);C.vy-=14*dt;const ny=C.y+C.vy*dt;
  if(ny<=gy+.02){C.vy=clamp((gy-C.y)/dt,-12,7);C.y=gy;C.air=false}else{C.y=ny;C.air=ny-gy>.12}
- const sp=Math.abs(v),a=Math.abs(C.sd),sliding=C.drift&&!C.air&&sp*3.6>25;
- if(sliding&&a>.15){combo+=dt;idle=0}else{idle+=dt;if(idle>1.2)combo=0}
+ const sp=Math.abs(v),a=Math.abs(C.da),sliding=!C.air&&a>.2&&sp*3.6>25;
+ if(sliding){combo+=dt;idle=0}else{idle+=dt;if(idle>1.2)combo=0}
  mult=combo>6?3:combo>3?2:1;
- if(idle===0)score+=a/RAD*sp*mult*dt*.15;
- return{vf:v,sp,slip:sliding?clamp(a/M,0,1):0}}
+ if(sliding)score+=a*sp*3.6*mult*dt;
+ return{vf:v,sp,slip:sliding?a/M:0}}
+
+/* suspensi: hanya bodi yang mengayun, ban tetap napak */
+function suspension(dt,sp,v){
+ const acc=clamp((v-sus.v)/dt,-25,25);sus.v=v;
+ if(sus.air&&!C.air){sus.yv-=.55;sus.pv+=.35}sus.air=C.air;
+ const spring=(k,vk,goal)=>{sus[vk]+=((goal-sus[k])*CONFIG.pegas-sus[vk]*CONFIG.redaman)*dt;sus[k]+=sus[vk]*dt};
+ spring('r','rv',clamp(v*C.yaw*.0022,-.075,.075));
+ spring('p','pv',clamp(-acc*.0022,-.045,.045));
+ sus.yv+=(Math.random()-.5)*sp*.004;spring('y','yv',0);
+ body.rotation.set(sus.p,0,sus.r);body.position.y=CONFIG.pivotBodi+clamp(sus.y,-.05,.04)}
 
 /* ===== LOOP ===== */
 const clock=new T.Clock(),tmp=V(0,0,0);
@@ -358,22 +361,26 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   roll=Math.atan2(gh(C.x+fz*.9,C.z-fx*.9)-gh(C.x-fz*.9,C.z+fx*.9),1.8),k=Math.min(1,dt*12);
   car.rotation.x+=(pitch-car.rotation.x)*k;car.rotation.z+=(roll-car.rotation.z)*k}
  else car.rotation.x+=dt*.12;
- body.rotation.z=clamp(C.yaw*sp*.0032,-.07,.07);
- wheels.forEach(w=>{if(w.front){w.st+=(C.steer*.55-w.st)*Math.min(1,dt*12);w.piv.rotation.y=-w.st}w.a+=vf/w.r*dt;w.spin.rotation.x=w.a});
+ suspension(dt,sp,vf);
+ wheels.forEach(w=>{if(w.front){w.st+=((C.drift&&Math.abs(C.da)>.1?.6*C.da:C.steer*.55)-w.st)*Math.min(1,dt*12);w.piv.rotation.y=-w.st}w.a+=vf/w.r*dt;w.spin.rotation.x=w.a});
  car.updateMatrixWorld();
  [-1,1].forEach((s,k)=>{if(slip>.15){tmp.set(s*rearW.x,.03,rearW.z).applyMatrix4(car.matrixWorld);skid(k,tmp);if(Math.random()<dt*45*slip)puffAt(tmp)}else last[k]=null});
  smoke.forEach(o=>{if(o.life<=0)return;o.life-=dt*.8;o.s.position.y+=dt*1.1;o.s.scale.setScalar(.6+(1-o.life)*3.5);o.s.material.opacity=Math.max(0,o.life)*.45;if(o.life<=0)o.s.visible=false});
- /* kamera: hanya mengikuti heading bodi, lag maksimal 15 derajat */
- if(cameraYaw===null){cameraYaw=C.h;lookOff.set(fx*CONFIG.cameraLookAhead,1,fz*CONFIG.cameraLookAhead)}
- cameraYaw+=wrapA(C.h-cameraYaw)*(1-Math.exp(-CONFIG.cameraFollowSpeed*dt));
- const lag=wrapA(C.h-cameraYaw);
- if(Math.abs(lag)>CONFIG.cameraMaxLag)cameraYaw=C.h-Math.sign(lag)*CONFIG.cameraMaxLag;
- const fast=clamp(sp/40,0,1);
+ /* kamera: mengikuti moveYaw, bodi terlihat miring saat drift */
+ const snap=cameraYaw===null,max=CONFIG.cameraMaxLag,mx=Math.sin(C.my),mz=Math.cos(C.my);
+ if(snap){cameraYaw=C.my;lookOff.set(mx*CONFIG.cameraLookAhead,1,mz*CONFIG.cameraLookAhead)}
+ cameraYaw+=wrapA(C.my-cameraYaw)*(1-Math.exp(-CONFIG.cameraFollowSpeed*dt));
+ let lag=wrapA(C.my-cameraYaw);
+ if(Math.abs(lag)>max)cameraYaw=C.my-Math.sign(lag)*max;
+ const fast=clamp(sp/(CONFIG.topSpeed/3.6),0,1),k=1-Math.exp(-6*dt);
  if(camMode===2){camera.position.set(C.x+fx*.9,C.y+1.25,C.z+fz*.9);camera.lookAt(C.x+fx*12,C.y+1,C.z+fz*12)}
- else{camDist+=((camMode?7.5:CONFIG.cameraDistance)-camDist)*(1-Math.exp(-6*dt));
-  camera.position.set(C.x-Math.sin(cameraYaw)*camDist,C.y+CONFIG.cameraHeight+.3*fast,C.z-Math.cos(cameraYaw)*camDist);
-  lookWant.set(fx*CONFIG.cameraLookAhead,1,fz*CONFIG.cameraLookAhead);
-  lookOff.lerp(lookWant,1-Math.exp(-6*dt));
+ else{camDist+=((camMode?7.5:CONFIG.cameraDistance)-camDist)*k;
+  camWant.set(-Math.sin(cameraYaw)*camDist,CONFIG.cameraHeight,-Math.cos(cameraYaw)*camDist);
+  if(snap)camOff.copy(camWant);else camOff.lerp(camWant,k); /* offset relatif mobil, jarak tidak melar */
+  lag=wrapA(C.my-Math.atan2(-camOff.x,-camOff.z));
+  if(Math.abs(lag)>max){const y=C.my-Math.sign(lag)*max,d=Math.hypot(camOff.x,camOff.z);camOff.x=-Math.sin(y)*d;camOff.z=-Math.cos(y)*d}
+  camera.position.set(C.x+camOff.x,C.y+camOff.y,C.z+camOff.z);
+  lookWant.set(mx*CONFIG.cameraLookAhead,1,mz*CONFIG.cameraLookAhead);lookOff.lerp(lookWant,k);
   camera.lookAt(C.x+lookOff.x,C.y+lookOff.y,C.z+lookOff.z)}
  fov+=(62+8*fast-fov)*Math.min(1,dt*3);camera.fov=fov;camera.updateProjectionMatrix();
  sun.position.set(C.x+30,C.y+45,C.z-20);sun.target.position.set(C.x,C.y,C.z);
