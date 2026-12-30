@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bayshore Zero</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body { overflow: hidden; background: #000; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #canvas-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        
+        /* HUD Overlay */
+        #hud { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; }
+        
+        #timer {
+            position: absolute; top: 2vh; left: 2vw;
+            color: #fff; font-size: 4vmin; font-weight: bold; font-family: monospace;
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.8);
+        }
+        
+        #rival-bar {
+            position: absolute; top: 2vh; left: 50%; transform: translateX(-50%);
+            width: 30vw; max-width: 300px; height: 1.5vmin;
+            background: rgba(255, 255, 255, 0.15); border-radius: 2vmin; overflow: hidden;
+        }
+        #rival-progress {
+            width: 65%; height: 100%; background: linear-gradient(90deg, #ff3333, #ff6666);
+            border-radius: 2vmin; box-shadow: 0 0 8px #ff3333;
+        }
+        
+        #minimap {
+            position: absolute; bottom: 2vh; left: 2vw;
+            width: 18vmin; height: 18vmin;
+            background: rgba(0, 30, 80, 0.6); border: 2px solid #00aaff; border-radius: 50%;
+            box-shadow: 0 0 15px rgba(0, 170, 255, 0.4);
+        }
+
+        /* Cluster Gauge */
+        #cluster {
+            position: absolute; bottom: 3vh; right: 2vw;
+            width: 38vw; max-width: 38%; height: 36vmin;
+            display: flex; align-items: flex-end; justify-content: flex-end;
+            pointer-events: none; z-index: 100;
+        }
+        .gauge { position: relative; flex-shrink: 0; }
+        .gauge img { width: 100%; height: 100%; object-fit: contain; display: block; }
+        
+        .tachometer { width: 34vmin; height: 34vmin; z-index: 3; margin-right: -9vmin; margin-bottom: -6vmin; }
+        .speedometer { width: 30vmin; height: 30vmin; z-index: 2; margin-right: -4vmin; margin-bottom: 0vmin; }
+        .nitrous { width: 16vmin; height: 16vmin; z-index: 4; margin-right: -1vmin; margin-bottom: 10vmin; }
+        
+        .needle {
+            position: absolute; bottom: 50%; left: 50%;
+            width: 2vmin; transform-origin: bottom center;
+            transform: translateX(-50%) rotate(-135deg);
+            z-index: 5; will-change: transform;
+        }
+        .needle-long {
+            height: 14vmin;
+            background: url('https://cdn.jsdelivr.net/gh/kramasenjaya-art/Nissandevilz@main/needlelong1.png') no-repeat center bottom;
+            background-size: contain;
+        }
+        .needle-short {
+            height: 7vmin;
+            background: url('https://cdn.jsdelivr.net/gh/kramasenjaya-art/Nissandevilz@main/needleshort1.png') no-repeat center bottom;
+            background-size: contain;
+        }
+        .gauge-center {
+            position: absolute; bottom: 46%; left: 50%; transform: translateX(-50%);
+            width: 3.5vmin; height: 3.5vmin;
+            background: radial-gradient(circle, #e0e0e0 0%, #888888 50%, #333333 100%);
+            border-radius: 50%; z-index: 6;
+            box-shadow: 0 0 6px rgba(0,0,0,0.9), inset 0 0 2px rgba(255,255,255,0.5);
+        }
+        
+        .gear-display {
+            position: absolute; bottom: 18%; left: 50%; transform: translateX(-50%);
+            width: 10vmin; height: 10vmin; z-index: 7;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .gear-display img { width: 100%; height: 100%; object-fit: contain; }
+        #gear-text {
+            position: absolute; color: #00eaff; font-size: 4.5vmin; font-weight: 900;
+            text-shadow: 0 0 8px #00eaff, 0 0 15px #0088ff; font-family: 'Arial', sans-serif;
+        }
+        
+        .glow-red { filter: drop-shadow(0 0 10px rgba(255, 0, 0, 0.95)); }
+        .glow-blue { filter: drop-shadow(0 0 10px rgba(0, 150, 255, 0.95)); }
+
+        #fps-counter {
+            position: absolute; top: 2vh; right: 2vw; color: #0f0; font-family: monospace; font-size: 2vmin;
+        }
+        
+        #menu-credits {
+            position: absolute; bottom: 1vh; left: 50%; transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.4); font-size: 1.4vmin; text-align: center;
+            font-style: italic; z-index: 200;
+        }
+
+        /* Landscape warning for mobile */
+        #landscape-warning {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; color: #fff; z-index: 9999;
+            justify-content: center; align-items: center; text-align: center; padding: 20px;
+        }
+        @media screen and (orientation: portrait) {
+            #landscape-warning { display: flex; }
+        }
+    </style>
+</head>
+<body>
+    <div id="landscape-warning">Putar HP ke posisi landscape ↻</div>
+    
+    <div id="canvas-container"></div>
+    
+    <div id="hud">
+        <div id="timer">00:00.00</div>
+        <div id="fps-counter">FPS: 60</div>
+        <div id="rival-bar"><div id="rival-progress"></div></div>
+        <div id="minimap"></div>
+        
+        <div id="cluster">
+            <div class="gauge speedometer" id="speed-gauge">
+                <img src="https://cdn.jsdelivr.net/gh/kramasenjaya-art/Nissandevilz@main/speedometer1.png" alt="Speed">
+                <div class="needle needle-long" id="speed-needle"></div>
+                <div class="gauge-center"></div>
+            </div>
+            <div class="gauge tachometer" id="tach-gauge">
+                <img src="https://cdn.jsdelivr.net/gh/kramasenjaya-art/Nissandevilz@main/tachometer1.png" alt="Tach">
+                <div class="needle needle-long" id="rpm-needle"></div>
+                <div class="gauge-center"></div>
+            </div>
+            <div class="gauge nitrous" id="nitro-gauge">
+                <img src="https://cdn.jsdelivr.net/gh/kramasenjaya-art/Nissandevilz@main/nitrous.png" alt="Nitro">
+                <div class="needle needle-short" id="nitro-needle"></div>
+                <div class="gauge-center"></div>
+            </div>
+            <div class="gear-display">
+                <img src="https://cdn.jsdelivr.net/gh/kramasenjaya-art/Nissandevilz@main/rectangle.png" alt="Gear">
+                <span id="gear-text">1</span>
+            </div>
+        </div>
+        
+        <div id="menu-credits">Racing HUD Kit by Ville Seppanen CC BY 4.0</div>
+    </div>
+
+    <!-- Three.js & Dependencies -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+
+    <script>
+        // --- 1. SETUP DASAR & OPTIMISASI FPS ---
+        const container = document.getElementById('canvas-container');
+        const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Optimisasi FPS
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 0.95; // Permintaan: Exposure 0.95
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050510);
+        scene.fog = new THREE.FogExp2(0x050510, 0.015);
+
+        const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+
+        // --- 2. PENCAHAYAAN NIGHT RUNNER ---
+        const ambientLight = new THREE.AmbientLight(0x111122, 0.15); // Gelap
+        scene.add(ambientLight);
+
+        // Headlight pool (akan diattach ke mobil)
+        const headlightL = new THREE.SpotLight(0xffffff, 2.5, 50, Math.PI / 5, 0.6, 1.5);
+        const headlightR = new THREE.SpotLight(0xffffff, 2.5, 50, Math.PI / 5, 0.6, 1.5);
+        headlightL.castShadow = true;
+        headlightR.castShadow = true;
+
+        // Neon / Environment light
+        const neonLight = new THREE.PointLight(0x00aaff, 0.8, 30);
+        neonLight.position.set(10, 5, 10);
+        scene.add(neonLight);
+
+        // --- 3. ENVIRONMENT (Jalan, Genangan, Gedung) ---
+        // Jalan
+        const roadGeo = new THREE.PlaneGeometry(200, 200);
+        const roadMat = new THREE.MeshStandardMaterial({ 
+            color: 0x1e2533, // Permintaan: jalan #1e2533
+            roughness: 0.8, metalness: 0.1 
+        });
+        const road = new THREE.Mesh(roadGeo, roadMat);
+        road.rotation.x = -Math.PI / 2;
+        road.receiveShadow = true;
+        scene.add(road);
+
+        // Genangan (biru dikurangi)
+        const puddleGeo = new THREE.PlaneGeometry(200, 200);
+        const puddleMat = new THREE.MeshStandardMaterial({ 
+            color: 0x1e2533, // Permintaan: genangan biru dikurangi (disamakan dengan jalan gelap)
+            roughness: 0.1, metalness: 0.8, transparent: true, opacity: 0.3 
+        });
+        const puddle = new THREE.Mesh(puddleGeo, puddleMat);
+        puddle.rotation.x = -Math.PI / 2;
+        puddle.position.y = 0.01;
+        scene.add(puddle);
+
+        // Gedung (Emissive turun 30%)
+        const buildingGeo = new THREE.BoxGeometry(10, 40, 10);
+        const buildingMat = new THREE.MeshStandardMaterial({ 
+            color: 0x111111, 
+            emissive: 0x220033, 
+            emissiveIntensity: 0.35 // Permintaan: turun 30% dari standar ~0.5
+        });
+        for(let i=0; i<20; i++) {
+            const b = new THREE.Mesh(buildingGeo, buildingMat);
+            b.position.set((Math.random()-0.5)*150, 20, (Math.random()-0.5)*150);
+            b.castShadow = false; // Permintaan: Shadow kota tetap mati
+            b.receiveShadow = false;
+            scene.add(b);
+        }
+
+        // --- 4. MOBIL (Placeholder GLB Loader untuk Devil Z / R32) ---
+        const carGroup = new THREE.Group();
+        scene.add(carGroup);
+
+        // Placeholder visual jika GLB belum dimuat
+        const carBodyGeo = new THREE.BoxGeometry(1.8, 0.6, 4.2);
+        const carBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.7, envMapIntensity: 0.9 }); // Permintaan: envMapIntensity bodi 0.9
+        const carMesh = new THREE.Mesh(carBodyGeo, carBodyMat);
+        carMesh.position.y = 0.5;
+        carMesh.castShadow = true;
+        carGroup.add(carMesh);
+
+        // GLTF Loader (Aktifkan jika file GLB tersedia)
+        /*
+        const loader = new THREE.GLTFLoader();
+        loader.load('path/to/devilz_or_r32.glb', (gltf) => {
+            const model = gltf.scene;
+            model.traverse((child) => {
+                if (child.isMesh) {
+                    child.castShadow = true;
+                    child.receiveShadow = true;
+                    if (child.material) child.material.envMapIntensity = 0.9;
+                }
+            });
+            carGroup.add(model);
+        });
+        */
+
+        // Attach headlight ke mobil
+        carGroup.add(headlightL);
+        carGroup.add(headlightR);
+        headlightL.position.set(-0.6, 0.5, -2.0);
+        headlightR.position.set(0.6, 0.5, -2.0);
+        headlightL.target.position.set(-0.6, 0.0, -10.0);
+        headlightR.target.position.set(0.6, 0.0, -10.0);
+        carGroup.add(headlightL.target);
+        carGroup.add(headlightR.target);
+
+        // --- 5. SHADOW BLOB & CONTACT SHADOW ---
+        function createShadowBlob(width, height, opacity) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            grad.addColorStop(0, `rgba(0,0,0,${opacity})`);
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 128, 128);
+            const tex = new THREE.CanvasTexture(canvas);
+            const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+            return new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
+        }
+
+        const carShadow = createShadowBlob(4.5, 2.2, 0.55); // Permintaan: opacity 0.55
+        carShadow.rotation.x = -Math.PI / 2;
+        scene.add(carShadow);
+
+        // Contact shadow ban (4 titik)
+        const tireShadows = [];
+        for(let i=0; i<4; i++) {
+            const ts = createShadowBlob(0.8, 0.8, 0.7); // Permintaan: opacity 0.7
+            ts.rotation.x = -Math.PI / 2;
+            scene.add(ts);
+            tireShadows.push(ts);
+        }
+
+        // NPC Shadow (simulasi)
+        const npcShadow = createShadowBlob(1.5, 1.5, 0.4); // Permintaan: opacity 0.4
+        npcShadow.rotation.x = -Math.PI / 2;
+        npcShadow.position.set(5, 0.02, 5);
+        scene.add(npcShadow);
+
+        // --- 6. TAILLIGHT STREAK ---
+        const streakGeo = new THREE.PlaneGeometry(0.25, 2.5); // Permintaan: lebar 0.25m, panjang 2.5m
+        const streakMat = new THREE.MeshBasicMaterial({ 
+            color: 0xff0000, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false 
+        });
+        const tailStreakL = new THREE.Mesh(streakGeo, streakMat);
+        const tailStreakR = new THREE.Mesh(streakGeo, streakMat);
+        tailStreakL.rotation.x = -Math.PI / 2;
+        tailStreakR.rotation.x = -Math.PI / 2;
+        scene.add(tailStreakL, tailStreakR);
+
+        // --- 7. POST-PROCESSING (Bloom) ---
+        const composer = new THREE.EffectComposer(renderer);
+        const renderPass = new THREE.RenderPass(scene, camera);
+        composer.addPass(renderPass);
+        const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.4, 0.5, 0.85);
+        composer.addPass(bloomPass);
+
+        // --- 8. VARIABEL GAME & HUD ---
+        let speedKmh = 0;
+        let rpm = 0;
+        let nitroPercent = 0;
+        let gear = 1;
+        let isBraking = false;
+        let timeElapsed = 0;
+
+        // Sudut saat ini untuk lerp halus
+        let currentRpmAngle = -135;
+        let currentSpeedAngle = -125;
+        let currentNitroAngle = -110;
+
+        const rpmNeedle = document.getElementById('rpm-needle');
+        const speedNeedle = document.getElementById('speed-needle');
+        const nitroNeedle = document.getElementById('nitro-needle');
+        const tachGauge = document.getElementById('tach-gauge');
+        const nitroGauge = document.getElementById('nitro-gauge');
+        const gearText = document.getElementById('gear-text');
+        const timerEl = document.getElementById('timer');
+        const fpsEl = document.getElementById('fps-counter');
+
+        // --- 9. ANIMATION LOOP ---
+        let lastTime = performance.now();
+        let frames = 0;
+        let lastFpsTime = lastTime;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const now = performance.now();
+            const delta = (now - lastTime) / 1000;
+            lastTime = now;
+
+            // Simulasi FPS counter
+            frames++;
+            if (now - lastFpsTime >= 1000) {
+                fpsEl.textContent = `FPS: ${frames}`;
+                frames = 0;
+                lastFpsTime = now;
+            }
+
+            // Simulasi fisika sederhana untuk demo HUD & Kamera
+            if (speedKmh < 280) speedKmh += 50 * delta;
+            if (speedKmh > 280) speedKmh = 280;
+            rpm = (speedKmh / 280) * 9500 + 1000;
+            if (rpm > 10000) rpm = 10000;
+            nitroPercent = 45; // Demo nilai
+            gear = Math.min(6, Math.floor(speedKmh / 50) + 1);
+            isBraking = (Math.sin(now / 1000) > 0.8); // Demo rem
+
+            // Update Timer
+            timeElapsed += delta;
+            const mins = Math.floor(timeElapsed / 60).toString().padStart(2, '0');
+            const secs = (timeElapsed % 60).toFixed(2).padStart(5, '0');
+            timerEl.textContent = `${mins}:${secs}`;
+            gearText.textContent = gear;
+
+            // --- KAMERA (Permintaan 1) ---
+            // FOV 55 naik ke 63 pas 280km/h
+            const targetFOV = 55 + (63 - 55) * Math.min(speedKmh / 280, 1);
+            camera.fov = targetFOV;
+            camera.updateProjectionMatrix();
+
+            // Jarak 6.5m belakang, tinggi 2.0m
+            const relativeOffset = new THREE.Vector3(0, 2.0, 6.5);
+            const cameraOffset = relativeOffset.applyMatrix4(carGroup.matrixWorld);
+            camera.position.lerp(cameraOffset, 0.1);
+
+            // LookAt mobil + 8m ke depan, tinggi 1.0m
+            const forward = new THREE.Vector3(0, 1.0, -8).applyMatrix4(carGroup.matrixWorld);
+            camera.lookAt(forward);
+
+            // --- TAILLIGHT STREAK (Permintaan 2) ---
+            const length = isBraking ? 4.0 : 2.5; // Permintaan: rem 4m, biasa 2.5m
+            const opacity = isBraking ? 0.55 : 0.35; // Permintaan: rem 0.55, biasa 0.35
+            streakMat.opacity = opacity;
+            tailStreakL.scale.z = length / 2.5;
+            tailStreakR.scale.z = length / 2.5;
+
+            const offsetL = new THREE.Vector3(-0.7, 0.05, 2.0).applyMatrix4(carGroup.matrixWorld);
+            const offsetR = new THREE.Vector3(0.7, 0.05, 2.0).applyMatrix4(carGroup.matrixWorld);
+            tailStreakL.position.copy(offsetL);
+            tailStreakR.position.copy(offsetR);
+            tailStreakL.rotation.y = carGroup.rotation.y;
+            tailStreakR.rotation.y = carGroup.rotation.y;
+
+            // --- SHADOW UPDATE (Permintaan 5) ---
+            carShadow.position.set(carGroup.position.x, 0.02, carGroup.position.z); // y=0.02
+            carShadow.rotation.y = carGroup.rotation.y;
+
+            const wheelOffsets = [
+                new THREE.Vector3(-0.9, 0.02, 1.2), new THREE.Vector3(0.9, 0.02, 1.2),
+                new THREE.Vector3(-0.9, 0.02, -1.2), new THREE.Vector3(0.9, 0.02, -1.2)
+            ];
+            wheelOffsets.forEach((offset, i) => {
+                const worldPos = offset.applyMatrix4(carGroup.matrixWorld);
+                tireShadows[i].position.copy(worldPos);
+                tireShadows[i].rotation.y = carGroup.rotation.y;
+            });
+
+            // NPC shadow hanya dekat kamera
+            const distToCamera = npcShadow.position.distanceTo(camera.position);
+            npcShadow.material.opacity = distToCamera < 15 ? 0.4 : 0.0;
+
+            // --- HUD GAUGE KALIBRASI & LERP (Permintaan 4) ---
+            // RPM: 0=-135deg, 10000=135deg (range 270deg)
+            const targetRpmAngle = -135 + (rpm / 10000) * 270;
+            currentRpmAngle += (targetRpmAngle - currentRpmAngle) * 0.15; // Lerp halus
+            rpmNeedle.style.transform = `translateX(-50%) rotate(${currentRpmAngle}deg)`;
+            
+            // Redline glow merah
+            if (rpm > 7000) tachGauge.classList.add('glow-red');
+            else tachGauge.clas
