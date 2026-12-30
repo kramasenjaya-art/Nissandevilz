@@ -29,6 +29,7 @@ canvas{display:block}
 @media(orientation:portrait){#rot{display:flex}}
 #load{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);max-width:80%;text-align:center;font-size:22px;font-weight:800;text-shadow:0 2px 4px #000;pointer-events:none;word-break:break-word}
 #dbg{position:fixed;left:8px;top:92px;width:190px;max-height:32vh;overflow:auto;background:#000c;font:10px/1.35 monospace;padding:6px;white-space:pre-wrap;word-break:break-all;touch-action:pan-y;z-index:5;display:none}
+#tele{position:fixed;left:50%;top:76px;transform:translateX(-50%);font:12px monospace;background:#000b;padding:3px 8px;display:none;white-space:nowrap;pointer-events:none}
 #LOG{left:calc(50% - 106px)}#FLIP{left:calc(50% + 62px);font-size:11px}
 html,body{width:100dvw;height:100dvh;overscroll-behavior:none;position:fixed}
 canvas{width:100dvw!important;height:100dvh!important;touch-action:none}
@@ -49,7 +50,7 @@ canvas{width:100dvw!important;height:100dvh!important;touch-action:none}
 <div class="b big" id="HB">H.BRAKE</div><div class="b big" id="DRF">DRIFT</div>
 <div class="b sm" id="RST">R</div><div class="b sm" id="CAM">📷</div>
 <div id="load">Loading S13...</div>
-<div id="dbg"></div><div class="b sm" id="LOG">LOG</div><div class="b sm" id="FLIP">BALIK</div>
+<div id="dbg"></div><div id="tele"></div><div class="b sm" id="LOG">LOG</div><div class="b sm" id="FLIP">BALIK</div>
 <div class="b sm" id="FS">⛶</div><div class="b sm" id="MUTE">🔊</div><div id="start"><button id="GO">TAP UNTUK MAIN FULLSCREEN</button></div>
 <div id="rot">Putar HP ke posisi landscape</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -61,11 +62,12 @@ import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 THREE.ColorManagement.enabled=false; /* warna peta tetap sama seperti sebelumnya */
 const RAD=Math.PI/180;
 const CONFIG={
- /* drift: sudut radian, kecepatan km/h */
- maxDriftAngle:.65,belokNormal:1.5,belokDrift:2.2,waktuMasuk:.35,waktuCounter:.4,waktuLurus:.5,
- speedMasukDrift:20,speedKeluarDrift:15,topSpeed:95,akselerasi:7,gayaRem:24,rugiDriftGas:8,rugiDriftLepas:18,
+ /* fisika versi awal */
+ belokNormal:1.9,dorongBelokDrift:4.6,dorongBelokHandbrake:5,redamanPutar:2.4,
+ gripNormal:24,gripHandbrake:8.5,gripDrift:6.5, /* batas gaya samping m/s², makin kecil makin licin */
+ tenagaGas:12,gayaRem:22,topSpeed:100,sudutBantuan:55*Math.PI/180,
  /* setelan kamera */
- cameraDistance:5.5,cameraHeight:2,cameraFollowSpeed:2.2,cameraMaxLag:20*Math.PI/180,cameraLookAhead:6,
+ cameraDistance:5.5,cameraHeight:2,cameraFollowSpeed:2.4,cameraMaxLag:20*Math.PI/180,cameraLookAhead:6,
  /* suspensi */
  pivotBodi:.35,pegas:90,redaman:12};
 const T=THREE,V=(x,y,z)=>new T.Vector3(x,y,z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a),$=id=>document.getElementById(id);
@@ -301,52 +303,55 @@ function gh(x,z){const i=find(x,z),p=pts[i],dx=x-p.x,dz=z-p.z,a=(dx*tan[i].x+dz*
  return Y(i,u)*(1-f)+Y(j,u)*f}
 function lose(){score=0;combo=0;mult=1;C.drift=false}
 const toward=(a,b,m)=>a+clamp(b-a,-m,m);
+let prevDrf=false,vSide=0,slipDeg=0;
 function step(dt){
- const raw=inp.R-inp.L,held=!!(inp.HB||inp.DRF),M=CONFIG.maxDriftAngle,top=CONFIG.topSpeed/3.6;
- C.steer+=(raw-C.steer)*Math.min(1,dt*9);
- let v=C.speed;const kmh=Math.abs(v)*3.6;
+ const fx=Math.sin(C.h),fz=Math.cos(C.h),rx=-fz,rz=fx;
+ let vf=C.vx*fx+C.vz*fz,vr=C.vx*rx+C.vz*rz;const sp=Math.hypot(vf,vr);
+ C.steer+=clamp((inp.R-inp.L)-C.steer,-dt*6,dt*6);const st=C.steer,beta=Math.atan2(vr,Math.abs(vf)+.5);
  if(!C.air){
-  if(!C.drift&&held&&raw&&v>0&&kmh>CONFIG.speedMasukDrift){C.drift=true;C.dir=-raw;C.grace=.6}
-  C.grace=Math.max(0,C.grace-dt);
-  const on=C.drift&&held&&(inp.GAS||C.grace>0);
-  if(on){
-   if(raw&&-raw!==C.dir){C.da=toward(C.da,0,M/CONFIG.waktuCounter*dt);if(Math.abs(C.da)<.02){C.dir=-raw;C.grace=.6}}
-   else C.da=toward(C.da,C.dir*M,M/CONFIG.waktuMasuk*dt)}
-  else C.da=toward(C.da,0,M/CONFIG.waktuLurus*dt);
-  C.da=clamp(C.da,-M,M);
-  if(C.drift&&(v<0||kmh<CONFIG.speedKeluarDrift||(!on&&Math.abs(C.da)<.02)))C.drift=false;
-  C.yaw=-C.steer*(C.drift?CONFIG.belokDrift:CONFIG.belokNormal)*clamp(v/8,-1,1);
-  if(C.drift&&Math.abs(C.da)>.2)v-=(inp.GAS?CONFIG.rugiDriftGas:CONFIG.rugiDriftLepas)/3.6*dt;
-  else{if(inp.GAS&&cut===0)v+=CONFIG.akselerasi*Math.max(0,1-(v/top)**2)*dt;v-=v*(inp.GAS?0:.15)*dt}
-  if(inp.HB&&!C.drift&&Math.abs(v)>.3)v-=Math.sign(v)*6*dt;
-  if(inp.BRK)v-=(v>.5?CONFIG.gayaRem:v>-7?6:0)*dt;
-  if(!inp.GAS&&!inp.BRK&&Math.abs(v)<.6)v*=.9;
-  v=Math.min(v,top)}
- else C.yaw=0;
- C.my+=C.yaw*dt;C.h=C.my+C.da;
- /* posisi HANYA mengikuti moveYaw */
- C.vx=Math.sin(C.my)*v;C.vz=Math.cos(C.my)*v;C.x+=C.vx*dt;C.z+=C.vz*dt;C.i=find(C.x,C.z);
+  const kick=inp.DRF&&!prevDrf;
+  if(sp>6&&vf>0&&(inp.HB||inp.DRF)&&Math.abs(st)>.2)C.drift=true;
+  if(kick&&sp>6)C.yaw-=st*1.3;
+  if(C.drift&&(sp<4||vf<0||(Math.abs(beta)<.12&&!inp.HB&&!inp.DRF&&Math.abs(C.yaw)<.5)))C.drift=false;
+  if(C.drift){
+   let acc=-st*(inp.HB?CONFIG.dorongBelokHandbrake:CONFIG.dorongBelokDrift)+beta*(inp.GAS?1.2:-.5)-C.yaw*CONFIG.redamanPutar;
+   const lim=CONFIG.sudutBantuan;if(Math.abs(beta)>lim)acc-=(beta-Math.sign(beta)*lim)*9;
+   C.yaw+=acc*dt;
+  }else{const tg=-st*Math.min(Math.abs(vf)/8,1)*(CONFIG.belokNormal-Math.min(sp,40)*.022)*Math.sign(vf||1);C.yaw+=(tg-C.yaw)*Math.min(1,dt*8)}
+  if(inp.GAS&&cut===0)vf+=CONFIG.tenagaGas*Math.max(0,1-vf/52)*dt;
+  if(inp.BRK)vf-=(vf>.5?CONFIG.gayaRem:vf>-9?6:0)*dt;
+  if(inp.HB&&Math.abs(vf)>.3)vf-=Math.sign(vf)*5*dt;
+  let grip=C.drift?(inp.DRF?CONFIG.gripDrift:CONFIG.gripHandbrake):CONFIG.gripNormal;
+  if(Math.abs(beta)>CONFIG.sudutBantuan)grip+=(Math.abs(beta)-CONFIG.sudutBantuan)*12; /* bantuan, bukan kuncian */
+  vr-=clamp(vr*9,-grip,grip)*dt;
+  const i=C.i,sl=(pts[(i+1)%N].y-pts[(i+N-1)%N].y)/(2*DS);
+  vf-=9.8*clamp(sl,-.2,.2)*(fx*tan[i].x+fz*tan[i].z)*dt*.7;
+  const u=(C.x-pts[i].x)*rgt[i].x+(C.z-pts[i].z)*rgt[i].z;
+  vf-=vf*(Math.abs(u)>7?.7:.07)*dt;
+  if(!inp.GAS&&!inp.BRK&&Math.abs(vf)<.6)vf*=.9;
+  vf=Math.min(vf,CONFIG.topSpeed/3.6)}
+ prevDrf=inp.DRF;C.h+=C.yaw*dt;
+ C.vx=fx*vf+rx*vr;C.vz=fz*vf+rz*vr;C.x+=C.vx*dt;C.z+=C.vz*dt;
+ C.i=find(C.x,C.z);
  const i=C.i,r=rgt[i],u=(C.x-pts[i].x)*r.x+(C.z-pts[i].z)*r.z;
  if(Math.abs(u)>9){const s=Math.sign(u),ex=(Math.abs(u)-9)*s;C.x-=r.x*ex;C.z-=r.z*ex;
-  const vn=(C.vx*r.x+C.vz*r.z)*s;
-  if(vn>0){C.vx-=r.x*s*vn*1.25;C.vz-=r.z*s*vn*1.25;
-   if(v>0)C.my=Math.atan2(C.vx,C.vz);else C.my=Math.atan2(-C.vx,-C.vz);
-   if(vn>2.5){v*=.7;C.da*=.4;sus.yv-=.4;lose();if(snd)snd.shot('lowpass',220,.6,.3);if(navigator.vibrate)navigator.vibrate(80)}}}
- C.speed=v;
- const gy=gh(C.x,C.z);C.vy-=14*dt;const ny=C.y+C.vy*dt;
- if(ny<=gy+.02){C.vy=clamp((gy-C.y)/dt,-12,7);C.y=gy;C.air=false}else{C.y=ny;C.air=ny-gy>.12}
- const sp=Math.abs(v),a=Math.abs(C.da),sliding=!C.air&&a>.2&&sp*3.6>25;
+  const vn=(C.vx*r.x+C.vz*r.z)*s;if(vn>0){C.vx-=r.x*s*vn*1.35;C.vz-=r.z*s*vn*1.35;
+   if(vn>2.5){C.vx*=.7;C.vz*=.7;C.yaw*=.4;sus.yv-=.4;lose();if(snd)snd.shot('lowpass',220,.6,.3);if(navigator.vibrate)navigator.vibrate(80)}}}
+ const g=gh(C.x,C.z);C.vy-=14*dt;const ny=C.y+C.vy*dt;
+ if(ny<=g+.02){C.vy=clamp((g-C.y)/dt,-12,7);C.y=g;C.air=false}else{C.y=ny;C.air=ny-g>.12}
+ const speed=Math.hypot(vf,vr),side=Math.abs(vr),sliding=!C.air&&vf>0&&side>3&&speed>7;
+ vSide=vr;slipDeg=speed>1?Math.atan2(vr,vf)*57.3:0;
  if(sliding){combo+=dt;idle=0}else{idle+=dt;if(idle>1.2)combo=0}
  mult=combo>6?3:combo>3?2:1;
- if(sliding)score+=a*sp*3.6*mult*dt;
- return{vf:v,sp,slip:sliding?a/M:0}}
+ if(sliding)score+=side*mult*dt*6;
+ return{vf,sp:speed,slip:sliding?clamp((side-2.5)/10,0,1):0}}
 
 /* suspensi: hanya bodi yang mengayun, ban tetap napak */
 function suspension(dt,sp,v){
  const acc=clamp((v-sus.v)/dt,-25,25);sus.v=v;
  if(sus.air&&!C.air){sus.yv-=.55;sus.pv+=.35}sus.air=C.air;
  const spring=(k,vk,goal)=>{sus[vk]+=((goal-sus[k])*CONFIG.pegas-sus[vk]*CONFIG.redaman)*dt;sus[k]+=sus[vk]*dt};
- spring('r','rv',clamp(v*C.yaw*.0022,-.075,.075));
+ spring('r','rv',clamp(v*C.yaw*.0018+vSide*.004,-.096,.096));
  spring('p','pv',clamp(-acc*.0022,-.045,.045));
  sus.yv+=(Math.random()-.5)*sp*.004;spring('y','yv',0);
  body.rotation.set(sus.p,0,sus.r);body.position.y=CONFIG.pivotBodi+clamp(sus.y,-.05,.04)}
@@ -362,23 +367,24 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   car.rotation.x+=(pitch-car.rotation.x)*k;car.rotation.z+=(roll-car.rotation.z)*k}
  else car.rotation.x+=dt*.12;
  suspension(dt,sp,vf);
- wheels.forEach(w=>{if(w.front){w.st+=((C.drift&&Math.abs(C.da)>.1?.6*C.da:C.steer*.55)-w.st)*Math.min(1,dt*12);w.piv.rotation.y=-w.st}w.a+=vf/w.r*dt;w.spin.rotation.x=w.a});
+ wheels.forEach(w=>{if(w.front){w.st+=(C.steer*.55-w.st)*Math.min(1,dt*12);w.piv.rotation.y=-w.st}w.a+=vf/w.r*dt;w.spin.rotation.x=w.a});
  car.updateMatrixWorld();
  [-1,1].forEach((s,k)=>{if(slip>.15){tmp.set(s*rearW.x,.03,rearW.z).applyMatrix4(car.matrixWorld);skid(k,tmp);if(Math.random()<dt*45*slip)puffAt(tmp)}else last[k]=null});
  smoke.forEach(o=>{if(o.life<=0)return;o.life-=dt*.8;o.s.position.y+=dt*1.1;o.s.scale.setScalar(.6+(1-o.life)*3.5);o.s.material.opacity=Math.max(0,o.life)*.45;if(o.life<=0)o.s.visible=false});
- /* kamera: mengikuti moveYaw, bodi terlihat miring saat drift */
- const snap=cameraYaw===null,max=CONFIG.cameraMaxLag,mx=Math.sin(C.my),mz=Math.cos(C.my);
- if(snap){cameraYaw=C.my;lookOff.set(mx*CONFIG.cameraLookAhead,1,mz*CONFIG.cameraLookAhead)}
- cameraYaw+=wrapA(C.my-cameraYaw)*(1-Math.exp(-CONFIG.cameraFollowSpeed*dt));
- let lag=wrapA(C.my-cameraYaw);
- if(Math.abs(lag)>max)cameraYaw=C.my-Math.sign(lag)*max;
+ /* kamera: mengikuti arah velocity, lag maksimal 20 derajat */
+ const dir=vf>0&&sp>3?Math.atan2(C.vx,C.vz):C.h;
+ const snap=cameraYaw===null,max=CONFIG.cameraMaxLag,mx=Math.sin(dir),mz=Math.cos(dir);
+ if(snap){cameraYaw=dir;lookOff.set(mx*CONFIG.cameraLookAhead,1,mz*CONFIG.cameraLookAhead)}
+ cameraYaw+=wrapA(dir-cameraYaw)*(1-Math.exp(-CONFIG.cameraFollowSpeed*dt));
+ let lag=wrapA(dir-cameraYaw);
+ if(Math.abs(lag)>max)cameraYaw=dir-Math.sign(lag)*max;
  const fast=clamp(sp/(CONFIG.topSpeed/3.6),0,1),k=1-Math.exp(-6*dt);
  if(camMode===2){camera.position.set(C.x+fx*.9,C.y+1.25,C.z+fz*.9);camera.lookAt(C.x+fx*12,C.y+1,C.z+fz*12)}
  else{camDist+=((camMode?7.5:CONFIG.cameraDistance)-camDist)*k;
   camWant.set(-Math.sin(cameraYaw)*camDist,CONFIG.cameraHeight,-Math.cos(cameraYaw)*camDist);
   if(snap)camOff.copy(camWant);else camOff.lerp(camWant,k); /* offset relatif mobil, jarak tidak melar */
-  lag=wrapA(C.my-Math.atan2(-camOff.x,-camOff.z));
-  if(Math.abs(lag)>max){const y=C.my-Math.sign(lag)*max,d=Math.hypot(camOff.x,camOff.z);camOff.x=-Math.sin(y)*d;camOff.z=-Math.cos(y)*d}
+  lag=wrapA(dir-Math.atan2(-camOff.x,-camOff.z));
+  if(Math.abs(lag)>max){const y=dir-Math.sign(lag)*max,d=Math.hypot(camOff.x,camOff.z);camOff.x=-Math.sin(y)*d;camOff.z=-Math.cos(y)*d}
   camera.position.set(C.x+camOff.x,C.y+camOff.y,C.z+camOff.z);
   lookWant.set(mx*CONFIG.cameraLookAhead,1,mz*CONFIG.cameraLookAhead);lookOff.lerp(lookWant,k);
   camera.lookAt(C.x+lookOff.x,C.y+lookOff.y,C.z+lookOff.z)}
@@ -386,6 +392,8 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  sun.position.set(C.x+30,C.y+45,C.z-20);sun.target.position.set(C.x,C.y,C.z);
  $('score').textContent=Math.floor(score).toLocaleString('id-ID');$('mult').textContent='x'+mult;
  $('kmh').textContent=Math.round(sp*3.6);const bar=$('rpm').firstChild;bar.style.width=rpm/75+'%';bar.style.background=rpm>6800?'#ff4136':'#3be07a';
+ const tl=$('tele');tl.style.display=$('dbg').style.display==='block'?'block':'none';
+ tl.textContent='slip '+slipDeg.toFixed(0)+'° | '+(sp*3.6).toFixed(0)+' km/h | drift '+(C.drift?'ON':'off');
  renderer.render(scene,camera)}
 
 /* ===== LAYAR ===== */
