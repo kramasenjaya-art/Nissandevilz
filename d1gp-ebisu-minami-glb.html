@@ -43,20 +43,22 @@ canvas{display:block}
 <div id="load">Loading S13...</div>
 <div id="dbg"></div><div class="b sm" id="LOG">LOG</div><div class="b sm" id="FLIP">BALIK</div>
 <div id="rot">Putar HP ke posisi landscape</div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
-<script>
-if(!window.THREE){document.getElementById('rot').style.display='flex';document.getElementById('rot').textContent='Three.js gagal dimuat. Cek internet lalu muat ulang.'}
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script>addEventListener('error',e=>{const l=document.getElementById('load');l.style.display='block';l.style.color='#ff6a5a';l.textContent='Error: '+(e.message||'gagal memuat script '+((e.target&&e.target.src)||'/ Three.js, cek internet'))},true);</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+THREE.ColorManagement.enabled=false; /* warna peta tetap sama seperti sebelumnya */
 const T=THREE,V=(x,y,z)=>new T.Vector3(x,y,z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a),$=id=>document.getElementById(id);
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;document.body.appendChild(renderer.domElement);
+renderer.outputColorSpace=T.LinearSRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;document.body.appendChild(renderer.domElement);
 const scene=new T.Scene();scene.background=new T.Color(0x8fbbe8);scene.fog=new T.Fog(0xb9c8da,90,420);
 const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.1,900);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-scene.add(new T.HemisphereLight(0xcfe2ff,0x4a5a30,.75));
-const sun=new T.DirectionalLight(0xffe3b8,.9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0008;
+scene.add(new T.HemisphereLight(0xcfe2ff,0x6a7450,.9*Math.PI));
+const sun=new T.DirectionalLight(0xffe3b8,Math.PI);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0008;
 Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:140});scene.add(sun,sun.target);
 const mats={},M=c=>mats[c]||(mats[c]=new T.MeshLambertMaterial({color:c}));
 const boxG=new T.BoxGeometry(1,1,1);
@@ -120,64 +122,97 @@ function tex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.heig
  const sl=(pts[startI+1].y-pts[startI-1].y)/(2*DS);const hold=new T.Group();hold.rotation.x=-Math.atan(sl);hold.add(l);l.position.y=.07;g.add(hold)}
 
 /* ===== MOBIL S13 (GLB) ===== */
-const URL_GLB='https://cdn.jsdelivr.net/gh/kramasenjaya-art/Nissandevilz@main/nissan_silvia_s13_updated.glb';
+const URL_GLB='https://cdn.jsdelivr.net/gh/kramasenjaya-art/Nissandevilz@main/1992_nissan_silvia_s13.glb';
 const car=new T.Group(),body=new T.Group();car.rotation.order='YXZ';car.add(body);scene.add(car);
-let wheels=[],shell=null,source=null,flip=0,rearW={x:.8,z:-1.3};
-try{flip=+localStorage.getItem('s13flip')||0}catch(e){}
+let wheels=[],shell=null,source=null,flip=0,rearW={x:.75,z:-1.3};
+try{flip=+localStorage.getItem('s13flip2')||0}catch(e){}
 const fail=m=>{const l=$('load');l.style.display='block';l.style.color='#ff6a5a';l.textContent='Gagal memuat S13: '+m};
-const tokens=n=>n.replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean);
-function isWheel(o,root){
- if(/steer|stir|setir|caliper|brake|spare|arch|fender|well|trim/i.test(o.name))return false;
- for(let p=o;p&&p!==root;p=p.parent){if(/steer|stir|setir|spare|arch|fender/i.test(p.name))return false;
-  if(tokens(p.name).some(t=>/wheel|tyre|velg|^tires?|^rims?(fl|fr|rl|rr)?$|^(fl|fr|rl|rr)$/.test(t)))return true}
- return false}
-const boxOf=o=>new T.Box3().setFromObject(o);
-/* cari arah depan dari nama lampu/bumper/FL-RL */
-function guessBack(m){let f=0,nf=0,r=0,nr=0;m.traverse(o=>{if(!o.isMesh)return;const t=tokens(o.name+' '+o.parent.name),z=boxOf(o).getCenter(V()).z;
- if(t.some(k=>/^(front|fl|fr)$|^head(light|lamp)/.test(k))){f+=z;nf++}
- if(t.some(k=>/^(rear|rl|rr|trunk|exhaust|spoiler|wing)$|^tail/.test(k))){r+=z;nr++}});
+const NAME=/wheel|tire|tyre|rim|empty|cube|front|rear|left|right|(^|[^a-z])(fl|fr|rl|rr)([^a-z]|$)/i;
+const SKIP=/steer|setir|caliper|brake|spare|arch|fender|trim/i;
+const boxOf=o=>new T.Box3().setFromObject(o,true);
+const info=o=>{const b=boxOf(o);return{o,b,c:b.getCenter(V()),s:b.getSize(V())}};
+const atCorner=i=>!i.b.isEmpty()&&i.c.y<.65&&Math.abs(i.c.x)>.45&&Math.abs(i.c.z)>.7;
+const quadOf=p=>(p.z>0?'F':'R')+(p.x>0?'L':'R');
+const roundWheel=i=>{const d=Math.max(i.s.y,i.s.z);return d>.45&&d<.95&&i.s.x<.6&&Math.abs(i.s.y-i.s.z)<d*.3};
+const inside=(o,list)=>{for(let p=o;p;p=p.parent)if(list.includes(p))return true;return false};
+function findWheels(m){
+ const named=[],meshes=[];
+ (function walk(o){const i=info(o);
+  if(!SKIP.test(o.name)){
+   if(o!==m&&NAME.test(o.name)&&atCorner(i)&&roundWheel(i)){named.push(i);return} /* ambil parent teratas */
+   if(o.isMesh&&atCorner(i)&&Math.max(i.s.y,i.s.z)<.95&&i.s.x<.6)meshes.push(i)}
+  o.children.forEach(walk)})(m);
+ const out={};
+ for(const q of['FL','FR','RL','RR']){
+  let list=named.filter(i=>quadOf(i.c)===q),how='parent/nama';
+  if(!list.length){list=meshes.filter(i=>quadOf(i.c)===q);how='posisi'}
+  list.sort((a,b)=>Math.max(b.s.y,b.s.z)-Math.max(a.s.y,a.s.z));
+  const main=list[0];if(!main||Math.max(main.s.y,main.s.z)<.4)continue;
+  const nodes=list.filter(i=>i.c.distanceTo(main.c)<.35).map(i=>i.o);
+  /* velg/hub yang terpisah di titik yang sama ikut muter */
+  meshes.forEach(i=>{if(i.c.distanceTo(main.c)<.22&&!inside(i.o,nodes))nodes.push(i.o)});
+  out[q]={nodes,how}}
+ return out}
+/* sumbu as roda = arah sebaran titik paling tipis */
+function axle(nodes){
+ const pts=[],v=V();
+ nodes.forEach(n=>n.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.attributes.position,step=Math.max(1,p.count/1500|0);
+  for(let i=0;i<p.count;i+=step)pts.push(v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).clone())}));
+ const mean=V();pts.forEach(p=>mean.add(p));mean.divideScalar(pts.length);
+ let xx=0,yy=0,zz=0,xy=0,xz=0,yz=0;
+ for(const p of pts){const x=p.x-mean.x,y=p.y-mean.y,z=p.z-mean.z;xx+=x*x;yy+=y*y;zz+=z*z;xy+=x*y;xz+=x*z;yz+=y*z}
+ const t=xx+yy+zz,a=V(1,.01,.01);
+ for(let i=0;i<150;i++)a.set((t-xx)*a.x-xy*a.y-xz*a.z,-xy*a.x+(t-yy)*a.y-yz*a.z,-xz*a.x-yz*a.y+(t-zz)*a.z).normalize();
+ if(a.x<0)a.negate();
+ return a.x>.7?a:V(1,0,0)}
+function guessBack(m){let f=0,nf=0,r=0,nr=0;m.traverse(o=>{if(!o.isMesh)return;const n=o.name+' '+o.parent.name,z=boxOf(o).getCenter(V()).z;
+ if(/front|head.?l/i.test(n)){f+=z;nf++}if(/rear|tail|trunk|exhaust|spoiler|wing/i.test(n)){r+=z;nr++}});
  return nf&&nr&&f/nf<r/nr}
 function build(){
  wheels.forEach(w=>car.remove(w.piv));if(shell)body.remove(shell);wheels=[];
  const rig=new T.Group(),wrap=new T.Group(),m=source.clone(true);wrap.add(m);rig.add(wrap);
- rig.updateMatrixWorld(true);
+ const upd=()=>rig.updateMatrixWorld(true);upd();
  let size=boxOf(wrap).getSize(V());
- if(size.x>size.z){wrap.rotation.y=Math.PI/2;rig.updateMatrixWorld(true);size=boxOf(wrap).getSize(V())}
- wrap.scale.setScalar(4.5/size.z);rig.updateMatrixWorld(true);
+ if(size.x>size.z){wrap.rotation.y=Math.PI/2;upd();size=boxOf(wrap).getSize(V())}
+ wrap.scale.setScalar(4.5/size.z);upd();
  if(guessBack(wrap))wrap.rotation.y+=Math.PI;
- wrap.rotation.y+=flip*Math.PI;rig.updateMatrixWorld(true);
- const b=boxOf(wrap),c=b.getCenter(V());wrap.position.set(-c.x,-b.min.y,-c.z);rig.updateMatrixWorld(true);
- const quad={FL:[],FR:[],RL:[],RR:[]},log=[];
- m.traverse(o=>{if(!o.isMesh)return;
-  o.castShadow=o.receiveShadow=true;
-  const bx=boxOf(o),p=bx.getCenter(V()),d=bx.getSize(V());let tag='';
-  if(isWheel(o,m)){
-   if(Math.max(d.x,d.y,d.z)<1.15&&p.y<.8&&Math.abs(p.x)>.4&&Math.abs(p.z)>.6){const q=(p.z>0?'F':'R')+(p.x>0?'L':'R');quad[q].push(o);tag=' => wheel'+q}
-   else tag=' (nama ban, posisi/ukuran tidak cocok)'}
-  log.push((o.name||'(tanpa nama)')+' < '+(o.parent.name||'-')+tag)});
- const found=[];
- for(const q in quad){const list=quad[q];if(!list.length)continue;
-  const bx=new T.Box3();list.forEach(o=>bx.union(boxOf(o)));
-  const mid=bx.getCenter(V()),r=Math.max(.2,bx.getSize(V()).y/2),front=q[0]==='F';
-  const piv=new T.Group(),spin=new T.Group();piv.position.copy(mid);piv.add(spin);rig.add(piv);rig.updateMatrixWorld(true);
-  list.forEach(o=>spin.attach(o)); /* attach = posisi dikurangi titik tengah */
-  if(!front){piv.remove(spin);const camber=new T.Group();camber.rotation.z=q[1]==='L'?.06:-.06;camber.add(spin);piv.add(camber);rearW={x:Math.abs(mid.x),z:mid.z}}
-  wheels.push({piv,spin,front,r,a:0});found.push(q)}
+ wrap.rotation.y+=flip*Math.PI;upd();
+ const b=boxOf(wrap),c=b.getCenter(V());wrap.position.set(-c.x,-b.min.y,-c.z);upd();
+ const f=p=>p.x.toFixed(2)+','+p.y.toFixed(2)+','+p.z.toFixed(2);
+ const tree=[];m.traverse(o=>tree.push((o.name||'(tanpa nama)')+' ['+(o.isMesh?'Mesh':o.isGroup?'Group':o.type)+'] '+f(o.getWorldPosition(V()))));
+ const found=findWheels(m),head=[];
+ for(const q in found){
+  const{nodes,how}=found[q],bx=new T.Box3();nodes.forEach(n=>bx.union(boxOf(n)));
+  const mid=bx.getCenter(V()),ax=axle(nodes),front=q[0]==='F';
+  head.push(q+' ('+how+') '+f(mid)+' : '+nodes.map(n=>n.name||n.type).join(', '));
+  const piv=new T.Group(),camber=new T.Group(),spin=new T.Group(),align=new T.Group();
+  piv.position.copy(mid);piv.add(camber);camber.add(spin);spin.add(align);rig.add(piv);upd();
+  nodes.forEach(n=>align.attach(n));
+  align.quaternion.setFromUnitVectors(ax,V(1,0,0)); /* luruskan camber bawaan */
+  upd();const r=Math.max(.2,boxOf(align).getSize(V()).y/2);
+  camber.rotation.z=(q[1]==='L'?1:-1)*(front?2:3)*Math.PI/180;
+  if(!front)rearW={x:Math.abs(mid.x),z:mid.z};
+  wheels.push({piv,spin,front,r,a:0,st:0,dy:r-mid.y})}
+ /* napakkan ban ke aspal, bodi ikut */
+ const dy=wheels.length?wheels.reduce((t,w)=>t+w.dy,0)/wheels.length:0;
+ wrap.position.y+=dy;wheels.forEach(w=>w.piv.position.y+=dy);
  shell=wrap;body.add(wrap);wheels.forEach(w=>car.add(w.piv));
- $('dbg').textContent='Ban ketemu: '+found.length+'/4 '+found.join(' ')+'\n'+log.length+' mesh:\n'+log.join('\n');
- if(found.length<4)$('dbg').style.display='block'}
-if(!T.GLTFLoader)fail('script GLTFLoader tidak termuat');
-else{const loader=new T.GLTFLoader();
- if(T.DRACOLoader){const dr=new T.DRACOLoader();dr.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/');loader.setDRACOLoader(dr)}
- loader.load(URL_GLB,g=>{try{
+ $('dbg').textContent='Ban ketemu: '+wheels.length+'/4\n'+head.join('\n')+'\n\nSEMUA NODE ('+tree.length+'):\n'+tree.join('\n');
+ if(wheels.length<4)$('dbg').style.display='block'}
+const draco=new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
+new GLTFLoader().setDRACOLoader(draco).load(URL_GLB,g=>{try{
   source=g.scene;
-  source.traverse(o=>{if(!o.isMesh)return;console.log(o.name);
-   for(const mt of[].concat(o.material)){if(mt.metalness>.4)mt.metalness=.4;if(mt.map){mt.map.encoding=T.LinearEncoding;mt.needsUpdate=true}}});
-  build();$('load').style.display='none'}catch(e){console.error(e);fail(e.message)}},
- p=>{if(p.total)$('load').textContent='Loading S13... '+Math.min(100,p.loaded/p.total*100|0)+'%'},
- e=>{console.error(e);fail(e.message||(e.target&&'HTTP '+e.target.status)||String(e))})}
+  source.traverse(o=>{o.visible=true;if(!o.isMesh)return;o.frustumCulled=false;o.castShadow=o.receiveShadow=true;
+   for(const mt of[].concat(o.material)){mt.side=T.DoubleSide;
+    if(!/glass|kaca|window|windshield|lamp|light|lens/i.test(mt.name+' '+o.name)){mt.transparent=false;mt.opacity=1;mt.depthWrite=true;if(mt.transmission)mt.transmission=0}
+    if(mt.metalness>.35)mt.metalness=.35;
+    for(const k of['map','emissiveMap'])if(mt[k])mt[k].colorSpace=T.NoColorSpace;
+    mt.needsUpdate=true}});
+  build();$('load').style.display='none'}catch(e){console.error(e);fail(e.stack||e.message)}},
+ p=>{$('load').textContent='Loading S13... '+(p.total?Math.min(100,p.loaded/p.total*100|0)+'%':(p.loaded/1048576).toFixed(1)+' MB')},
+ e=>{console.error(e);fail(e.message||String(e))});
 $('LOG').onpointerdown=()=>{const d=$('dbg');d.style.display=d.style.display==='block'?'none':'block'};
-$('FLIP').onpointerdown=()=>{if(!source)return;flip^=1;try{localStorage.setItem('s13flip',flip)}catch(e){}build()};
+$('FLIP').onpointerdown=()=>{if(!source)return;flip^=1;try{localStorage.setItem('s13flip2',flip)}catch(e){}build()};
 
 /* ===== EFEK ===== */
 const skidM=new T.InstancedMesh(boxG,new T.MeshBasicMaterial({color:0x0b0b0c,transparent:true,opacity:.6,depthWrite:false}),900);
@@ -252,7 +287,7 @@ function step(dt){
 
 /* ===== LOOP ===== */
 const clock=new T.Clock(),tmp=V(0,0,0);
-function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.033);if(dt<=0)return;
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.033);if(dt<=0)return;
  const{vf,sp,beta}=step(dt),fx=Math.sin(C.h),fz=Math.cos(C.h);
  car.position.set(C.x,C.y+.02,C.z);car.rotation.y=C.h;
  if(!C.air){const pitch=Math.atan2(gh(C.x-fx*1.35,C.z-fz*1.35)-gh(C.x+fx*1.35,C.z+fz*1.35),2.7),
@@ -260,7 +295,7 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.
   const k=Math.min(1,dt*12);car.rotation.x+=(pitch-car.rotation.x)*k;car.rotation.z+=(roll-car.rotation.z)*k}
  else car.rotation.x+=dt*.12;
  body.rotation.z=clamp(C.yaw*sp*.0032,-.07,.07);
- wheels.forEach(w=>{if(w.front)w.piv.rotation.y=-C.steer*.55;w.a+=vf/w.r*dt;w.spin.rotation.x=w.a});
+ wheels.forEach(w=>{if(w.front){w.st+=(C.steer*.55-w.st)*Math.min(1,dt*12);w.piv.rotation.y=-w.st}w.a+=vf/w.r*dt;w.spin.rotation.x=w.a});
  car.updateMatrixWorld();
  const skidding=!C.air&&((C.drift&&Math.abs(beta)>.18)||(inp.HB&&sp>5));
  [-1,1].forEach((s,k)=>{if(skidding){tmp.set(s*rearW.x,.03,rearW.z).applyMatrix4(car.matrixWorld);skid(k,tmp);if(Math.random()<dt*28)puffAt(tmp)}else last[k]=null});
@@ -277,7 +312,7 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.
  const kmh=sp*3.6,gear=Math.min(4,kmh/38|0),rpm=clamp((kmh-gear*38)/38*.65+.25+(C.drift&&inp.GAS?.25:0),0,1);
  $('kmh').textContent=Math.round(kmh);const bar=$('rpm').firstChild;bar.style.width=rpm*100+'%';bar.style.background=rpm>.82?'#ff4136':'#3be07a';
  renderer.render(scene,camera)}
-loop();
+animate();
 </script>
 </body>
 </html>
