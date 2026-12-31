@@ -56,9 +56,9 @@ button.on{background:#2b6cff}
  <button id="bH">DRIFT</button><button id="bC">CAM</button><button id="bM">🔊</button>
 </div>
 <div id="menu" class="o">
- <div><h1>BAYSHORE ZERO</h1><div id="load">Loading...</div>
+ <div><h1>BAYSHORE ZERO</h1><div id="load">Loading...</div><small style="display:block;opacity:.6;font-size:10px">Racing HUD Kit by Ville Seppanen CC BY 4.0</small>
   <div id="cars"><button id="car0" class="card">Z-30 S30<span>HP <i style="width:90%"></i></span><span>Top speed <i style="width:95%"></i></span><span>Handling <i style="width:60%"></i></span></button><button id="car1" class="card">Skyline R32 GT-R<span>HP <i style="width:80%"></i></span><span>Top speed <i style="width:80%"></i></span><span>Handling <i style="width:92%"></i></span></button></div><button id="start" disabled>START</button><button id="flip" disabled>Balik arah mobil</button><div id="err"></div></div>
- <div id="set"><button id="tMode">Mode: Seimbang</button><button id="tBloom">Bloom: ON</button><button id="tDrop">Hujan di layar: ON</button><button id="tFps">Counter FPS</button><label>Hujan<input id="sRain" type="range" min="0" max="100" value="70"></label><label>Motion blur<input id="sBlur" type="range" min="0" max="100" value="60"></label><label>Volume utama<input id="sVol" type="range" min="0" max="100" value="80"></label><label>Mesin<input id="sEng" type="range" min="0" max="100" value="70"></label><label>Efek<input id="sFx" type="range" min="0" max="100" value="80"></label><label>Suara hujan<input id="sRainV" type="range" min="0" max="100" value="50"></label><label>Sudut awal tacho<input id="aT" type="range" min="0" max="360" value="135"></label><label>Rentang tacho<input id="sT" type="range" min="0" max="360" value="270"></label><label>Sudut awal speedo<input id="aS" type="range" min="0" max="360" value="135"></label><label>Rentang speedo<input id="sS" type="range" min="0" max="360" value="270"></label></div>
+ <div id="set"><button id="tMode">Mode: Seimbang</button><button id="tBloom">Bloom: ON</button><button id="tDrop">Hujan di layar: ON</button><button id="tFps">Counter FPS</button><label>Hujan<input id="sRain" type="range" min="0" max="100" value="70"></label><label>Motion blur<input id="sBlur" type="range" min="0" max="100" value="60"></label><label>Volume utama<input id="sVol" type="range" min="0" max="100" value="80"></label><label>Mesin<input id="sEng" type="range" min="0" max="100" value="70"></label><label>Efek<input id="sFx" type="range" min="0" max="100" value="80"></label><label>Suara hujan<input id="sRainV" type="range" min="0" max="100" value="50"></label><label>Sudut awal tacho<input id="aT" type="range" min="0" max="360" value="135"></label><label>Rentang tacho<input id="sT" type="range" min="0" max="360" value="270"></label><label>Sudut awal speedo<input id="aS" type="range" min="0" max="360" value="145"></label><label>Rentang speedo<input id="sS" type="range" min="0" max="360" value="250"></label></div>
 </div>
 <div id="perf">Mode Performa</div>
 <div id="fps"></div>
@@ -220,7 +220,10 @@ for(const z of[-2.5,2.5])dots.push(colored(box(.04,.1,.25).translate(5.48,.65,z)
 const walls=pool(mergeGeometries(rails),concMat),studs=pool(mergeGeometries(dots),flatMat);
 const lampParts=[colored(box(.22,9,.22).translate(0,4.5,0),0x3a4150),colored(box(4,.12,.18).translate(0,9,0),0x3a4150),colored(box(.9,.16,.4).translate(-2,8.9,0),0xff7a00,2),colored(box(.9,.16,.4).translate(2,8.9,0),0xff7a00,2)];
 const poles=pool(mergeGeometries(lampParts),flatMat,20);
-const glows=pool(mergeGeometries([-1,1].flatMap(s=>[colored(flat(2,15).translate(s*3,.05,0),0xff7a00,.9),colored(new THREE.PlaneGeometry(2.4,1.6).translate(s*2,8.8,.3),0xff7a00,1)])),streakMat,20);
+const poolTex=tex(128,128,g=>{const r=g.createRadialGradient(64,64,0,64,64,64);r.addColorStop(0,'rgba(255,214,140,1)');r.addColorStop(.35,'rgba(255,200,120,.55)');r.addColorStop(.7,'rgba(255,180,90,.14)');r.addColorStop(1,'rgba(255,170,80,0)');g.fillStyle=r;g.fillRect(0,0,128,128)});
+poolTex.wrapS=poolTex.wrapT=THREE.ClampToEdgeWrapping;
+const poolMat=glowMat(0xffffff,.18,poolTex),lampPools=pool(flat(6,18),poolMat,8);
+const glows=pool(mergeGeometries([-1,1].flatMap(s=>[colored(new THREE.PlaneGeometry(2.4,1.6).translate(s*2,8.8,.3),0xff7a00,1)])),streakMat,20);
 const chevTex=tex(128,64,g=>{g.fillStyle='#e0a400';g.fillRect(0,0,128,64);g.fillStyle='#111';for(const x of[14,62]){g.beginPath();g.moveTo(x,6);g.lineTo(x+26,6);g.lineTo(x+52,32);g.lineTo(x+26,58);g.lineTo(x,58);g.lineTo(x+26,32);g.fill()}});
 const chevs=pool(new THREE.PlaneGeometry(2.2,1.1),basic(0xffffff,{map:chevTex,side:THREE.DoubleSide}));
 const tube=[];for(const x of[-8,5.75,17.8])tube.push(colored(box(.3,6,10.6).translate(x,3,0),0x1c1a18));
@@ -244,16 +247,18 @@ function updateWorld(){
   if(c.k!==k){c.k=k;c.bridge.visible=bri;c.city.visible=!tun&&!bri}
   place(c.g,k*L,0);c.g.visible=c.g.position.z>-240;if(c.detail)c.detail.visible=Q.detail&&Math.abs(c.g.position.z)<100;
  }
- const first=Math.floor(dist/10)-2;let lamps=0;
+ const first=Math.floor(dist/10)-2;let lamps=0,lit8=0;
+ const putPool=(s,d)=>{if(lit8<8&&s-dist>-20&&s-dist<65)setS(lampPools,lit8++,s,d,1,1,1,.03)};
  for(let n=first;n<first+T;n++){
   const i=n%T,s=n*10,tun=isTunnel(s),k=rel(s,0).k,curve=Math.abs(k)>.0006,on=curve&&!tun&&n%2==0?1:0;
   {const v=Math.floor(n/20)%5==4?2:n%12==5?1:0;for(let k=0;k<3;k++){const z=k==v?1:0;setS(roads[k],i,s,0,z,z,z)}}setS(walls,i,s,0);setS(studs,i,s,0);
   const t=tun?1:0;setS(tubes,i,s,0,t,t,t);
   setS(chevs,i,s,k>0?-7.4:5.4,(k>0?1:-1)*on,on,on,1.5);
-  if(!tun&&lamps<20){if(n%4==0){setS(poles,lamps,s,5.75);setS(glows,lamps,s,5.75);lamps++}
-   else if(curve&&n%4==2){const d=k>0?-9.6:19.4;setS(poles,lamps,s,d);setS(glows,lamps,s,d);lamps++}}
+  if(!tun&&lamps<20){if(n%4==0){setS(poles,lamps,s,5.75);setS(glows,lamps,s,5.75);lamps++;putPool(s,2.9);putPool(s,8.6)}
+   else if(curve&&n%4==2){const d=k>0?-9.6:19.4;setS(poles,lamps,s,d);setS(glows,lamps,s,d);lamps++;putPool(s,d<0?-6.2:15.8)}}
  }
  while(lamps<20){setS(poles,lamps,dist,0,0,0,0);setS(glows,lamps,dist,0,0,0,0);lamps++}
+ lampPools.count=lit8;lampPools.instanceMatrix.needsUpdate=true;
  for(const m of[...roads,walls,studs,tubes,chevs,poles,glows])m.instanceMatrix.needsUpdate=true;
 }
 // ===== HUJAN, GARIS, SPARK, KNALPOT =====
@@ -333,7 +338,7 @@ const rivalList=[];
 {const s=new THREE.Shape();s.moveTo(-2.15,.35);s.lineTo(-2.2,.85);s.quadraticCurveTo(-1.6,1,-1.1,1.12);s.quadraticCurveTo(-.2,1.55,.6,1.12);s.quadraticCurveTo(1.6,.85,2.2,.6);s.lineTo(2.2,.32);s.closePath();
 rivalList.push(part(new THREE.ExtrudeGeometry(s,{depth:1.6,bevelThickness:.12,bevelSize:.1,bevelSegments:1}).translate(0,0,-.8).rotateY(Math.PI/2),0x0a0c14,0,0,0));wheelGeo(rivalList,.88,1.4);tailGeo(rivalList,.55,.78,2.34)}
 const coupe=vehicle(rivalList),rival=new THREE.Group();scene.add(rival);rival.add(coupe);
-const tShadow=new THREE.InstancedMesh(flat(1,1),basic(0x000000,{alphaMap:soft,transparent:true,opacity:.8,depthWrite:false}),9);
+const tShadow=new THREE.InstancedMesh(flat(1,1),basic(0x000000,{alphaMap:soft,transparent:true,opacity:.4,depthWrite:false}),9);
 const tStreak=new THREE.InstancedMesh(mergeGeometries([-.6,.6].map(x=>flat(.25,1).translate(x,0,.5))),glowMat(0xff1508,.55,fadeTex),9);for(let i=0;i<9;i++)tStreak.setColorAt(i,new THREE.Color(.64,.64,.64));
 for(const m of[tShadow,tStreak]){m.frustumCulled=false;world.add(m);for(let i=0;i<9;i++)setAt(m,i,0,0,0,0,0,0)}
 // roda NPC (1 draw call) dan lampu rem + sein (1 draw call)
@@ -404,8 +409,10 @@ function setTail(i){const c=CARS[i],z=c.len/2+.05,r32=i==1;tailMat.map=r32?round
  [-.66,-.42,.42,.66].forEach((x,n)=>{const show=r32||n==0||n==3,px2=r32?x:Math.sign(x)*.54,y=r32?.8:.72;
   setAt(tailLamps,n,px2,y,z,show?(r32?.24:.56):0,show?(r32?.24:.2):0,1);});
  tailStreak.position.z=z;tailLamps.instanceMatrix.needsUpdate=true}
-add(car,new THREE.Mesh(flat(2.8,5.6),basic(0x000000,{alphaMap:soft,transparent:true,opacity:.85,depthWrite:false})),0,.06,0);
-const beams=add(car,new THREE.Mesh(flat(8,20),glowMat(0xffd890,.24,soft)),0,.08,-13);
+const shadowMat=o=>basic(0x000000,{alphaMap:soft,transparent:true,opacity:o,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+add(car,new THREE.Mesh(flat(2.6,5.4),shadowMat(.55)),0,.03,0);
+add(car,new THREE.Mesh(mergeGeometries([-.78,.78].flatMap(x=>[-1.35,1.35].map(z=>flat(.75,1.05).translate(x,0,z)))),shadowMat(.7)),0,.035,0);
+const beams=add(car,new THREE.Mesh(flat(8,22),poolMat),0,.03,-13);
 const garage=new THREE.Group();scene.add(garage);
 add(garage,new THREE.Mesh(new THREE.CircleGeometry(9,32).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x10141c,roughness:.3,metalness:.5})),0,-.01,0);
 const spot=add(garage,new THREE.SpotLight(0xdfeaff,220,25,.55,.7,1.6),0,8,2);spot.target=car;
@@ -504,7 +511,7 @@ function drive(dt){
   else if(prev<0&&t.z>=0&&dx<hw+1.3&&speed>30){combo=Math.min(combo+1,4);comboT=4;const m=[1,2,3,5][combo-1];score+=200*m;say('NEAR MISS x'+m);shot(300,2600,.35,.8)}
   if(t.z>25||t.z<-380)spawn(t,-190-R()*150);
   const see=t.z>-300,ts=dist-t.z;t.g.visible=see;place(t.g,ts,t.x);
-  setS(tShadow,i,ts,t.x,see?t.w*1.6:0,1,t.len*1.3,.06);tStreak.setColorAt(i,tint.setScalar(t.brake>0?1:.64));setS(tStreak,i,ts-t.len/2,t.x,see?1:0,1,t.brake>0?4:2.5,.07);putWheels(t,t.v*dt/.38)});
+  setS(tShadow,i,ts,t.x,see&&t.z>-60?t.w*1.5:0,1,t.len*1.25,.03);tStreak.setColorAt(i,tint.setScalar(t.brake>0?1:.64));setS(tStreak,i,ts-t.len/2,t.x,see?1:0,1,t.brake>0?4:2.5,.07);putWheels(t,t.v*dt/.38)});
  const rs=count>0?0:gap<0?82:gap>160?46:61,old=gap;gap=clamp(gap+(rs-speed)*dt,-120,450);
  if(old>0&&gap<=0){score+=1000;say(rivalName+' TERSALIP!')}
  if(old<0&&gap>=0)say(rivalName+' MENYALIP!');
@@ -516,7 +523,7 @@ function drive(dt){
  if(Math.abs(gap)<4.4&&Math.abs(px-rx)<1.9){px=clamp(rx+(px<rx?-2:2),LO,HI);speed*=.85;crash((px+rx)/2,0)}
  place(rival,dist+gap,rx);rival.visible=gap<220&&gap>-20;
  {const o=CARS[1-pick];if(o.ready){o.body.visible=Math.abs(gap)<60;coupe.visible=!o.body.visible;if(o.body.visible)for(const w of o.wheels)w.spin.rotation.x-=rs/.33*dt}}
- setS(tShadow,8,dist+gap,rx,rival.visible?2.8:0,1,5.6,.06);setS(tStreak,8,dist+gap-2.2,rx,rival.visible?1:0,1,2.5,.07);
+ setS(tShadow,8,dist+gap,rx,rival.visible&&gap<60?2.6:0,1,5.4,.03);setS(tStreak,8,dist+gap-2.2,rx,rival.visible?1:0,1,2.5,.07);
  moveOncoming(dt);
  while(wi<64)npcWheels.setMatrixAt(wi++,zeroM);
  npcWheels.instanceMatrix.needsUpdate=npcLamps.instanceMatrix.needsUpdate=npcLamps.instanceColor.needsUpdate=true;
@@ -561,12 +568,13 @@ function findPivot(im){
    else{const left=sx/n<(x0+x1)/2;py=(y0+y1)/2;px2=left?x0+(y1-y0)/2:x1-(y1-y0)/2;base=left?0:Math.PI}}
  }catch(e){}
  im.pivot={x:px2,y:py,base,len:Math.max(px2,w-px2,py,h-py)}}
-const angle={aT:135,sT:270,aS:135,sS:270};
+const angle={aT:135,sT:270,aS:145,sS:250};
 for(const id in angle){try{const v=localStorage.getItem(id);if(v!==null)$(id).value=v}catch(e){}angle[id]=+$(id).value||angle[id];$(id).oninput=()=>{angle[id]=+$(id).value;try{localStorage.setItem(id,angle[id])}catch(e){}}}
-function gauge(dialImg,needleImg,cx,cy,size,frac,start,sweep){
+function gauge(dialImg,needleImg,cx,cy,size,frac,start,sweep,glow){
  if(dialImg){const k=size/Math.max(dialImg.width,dialImg.height);hg.drawImage(dialImg,cx-dialImg.width*k/2,cy-dialImg.height*k/2,dialImg.width*k,dialImg.height*k)}
  const p=needleImg&&needleImg.pivot;if(!p)return;const k=size*.42/p.len;
- hg.save();hg.translate(cx,cy);hg.rotate((start+clamp(frac,0,1)*sweep)*Math.PI/180-p.base);hg.drawImage(needleImg,-p.x*k,-p.y*k,needleImg.width*k,needleImg.height*k);hg.restore()}
+ hg.save();hg.translate(cx,cy);hg.rotate((start+clamp(frac,0,1)*sweep)*Math.PI/180-p.base);if(glow){hg.shadowColor=glow;hg.shadowBlur=14}hg.drawImage(needleImg,-p.x*k,-p.y*k,needleImg.width*k,needleImg.height*k);hg.restore();
+ const r=size*.055,m=hg.createRadialGradient(cx-r*.4,cy-r*.4,0,cx,cy,r);m.addColorStop(0,'#fff');m.addColorStop(.45,'#9aa4b8');m.addColorStop(1,'#1c2230');hg.fillStyle=m;hg.beginPath();hg.arc(cx,cy,r,0,7);hg.fill()}
 function drawHud(dt,boost){
  if(bigT>0&&(bigT-=dt)<=0)$('big').style.opacity=0;
  needle+=(rpm-needle)*ease(18,dt);
@@ -589,13 +597,13 @@ function drawHud(dt,boost){
  const gs=clamp(gap,-90,450),q=rel(dist+gs,0);hg.shadowColor='#ff2a20';hg.fillStyle='#ff3025';hg.beginPath();hg.arc(mx+q.x*.55,my-gs*.19,5,0,7);hg.fill();
  hg.shadowColor=hg.fillStyle='#ffd500';hg.beginPath();hg.moveTo(mx,my-9);hg.lineTo(mx-6,my+5);hg.lineTo(mx+6,my+5);hg.fill();hg.shadowBlur=0;
  // cluster PNG kanan, di atas tombol gas
- const v=Math.min(W,H),T=v*.34,S=v*.3,n=v*.2,tx=W-T/2-6,ty=46+T/2;
- gauge(art.nitrous,art.needleshort1,tx-T*.5-n*.45,ty-T*.22,n,nitro,angle.aS,angle.sS);
- gauge(art.speedometer1,art.needlelong1,tx-T*.62,ty+T*.3,S,kmh/340,angle.aS,angle.sS);
- gauge(art.tachometer1,art.needlelong1,tx,ty,T,needle/9000,angle.aT,angle.sT);
+ const v=Math.min(W,H),T=v*.34,S=v*.3,n=v*.16,tx=W-T/2-6,ty=46+T/2;
+ gauge(art.nitrous,art.needleshort1,tx-T*.5-n*.45,ty-T*.22,n,nitro,160,220,boost?'#38c8ff':'');
+ gauge(art.speedometer1,art.needlelong1,tx-T*.62,ty+T*.3,S,kmh/1.609/220,angle.aS,angle.sS);
+ gauge(art.tachometer1,art.needlelong1,tx,ty,T,needle/10000,angle.aT,angle.sT,needle>SND[pick].red*.88?'#ff2010':'');
  if(art.rectangle){const rw=T*.5,rh=rw*art.rectangle.height/art.rectangle.width;hg.drawImage(art.rectangle,tx-rw/2,ty+T*.24-rh/2,rw,rh)}
- glowText(gear+1,tx,ty+T*.24+7,20,needle>SND[pick].red*.88?'#ff5040':'#fff','#ff9a1a','center');
- glowText(Math.round(kmh),tx-T*.62,ty+T*.3+S*.27,14,'#fff','#2a7bff','center');
+ glowText(gear+1,tx,ty+T*.24+7,20,'#fff','#2aa8ff','center');
+ glowText(Math.round(kmh/1.609)+' MPH',tx-T*.62,ty+T*.3+S*.27,14,'#fff','#2a7bff','center');
 }
 const clock=new THREE.Clock();
 function animate(){
@@ -621,7 +629,7 @@ function animate(){
  else{
   camX+=(px-camX)*ease(5,dt);lookD+=(px-lookD)*ease(8,dt);
   let q;
-  if(cam<2){q=rel(dist-(cam?9:6.5),clamp(camX,-6.8,4.9));wantPos.set(q.x,q.y+(cam?2.8:2),q.z);q=rel(dist+8,lookD);wantLook.set(q.x,q.y+1,q.z)}
+  if(cam<2){q=rel(dist-(cam?9:5.6),clamp(camX,-6.8,4.9));wantPos.set(q.x,q.y+(cam?2.8:1.8),q.z);q=rel(dist+(cam?8:7),lookD);wantLook.set(q.x,q.y+1,q.z)}
   else if(cam<4){wantPos.set(cam==2?px:px-.33,1.15,cam==2?-.75:.2);q=rel(dist+30,px);wantLook.set(q.x,q.y+1,q.z)}
   else{q=rel(dist+4.5,clamp(px-3.6,-6.8,4.9));wantPos.set(q.x,q.y+1.1,q.z);wantLook.set(px,.7,-1)}
   blend=Math.min(1,blend+dt/.4);const k=blend*blend*(3-2*blend);
