@@ -43,6 +43,14 @@ canvas{width:100dvw!important;height:100dvh!important;touch-action:none}
 #start{position:fixed;inset:0;z-index:10;background:#0006;display:flex;align-items:flex-end;justify-content:center;padding-bottom:22dvh}
 #start button{font:900 italic 22px system-ui,sans-serif;color:#fff;background:#c4161c;border:3px solid #fff;border-radius:14px;padding:20px 28px}
 #load{z-index:11}
+.act{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:none;font:900 16px system-ui,sans-serif;color:#fff;background:#c4161ccc;border:2px solid #fff;border-radius:12px;padding:12px 24px;touch-action:none}
+#joy,#RUN{position:fixed;display:none;border:2px solid #fff9;border-radius:50%;background:#0004;touch-action:none;bottom:calc(22px + env(safe-area-inset-bottom));z-index:6}
+#joy{left:calc(22px + env(safe-area-inset-left));width:120px;height:120px}
+#joy i{position:absolute;left:36px;top:36px;width:44px;height:44px;border-radius:50%;background:#fffb;pointer-events:none}
+#RUN{right:calc(22px + env(safe-area-inset-right));width:82px;height:82px;line-height:78px;text-align:center;font:900 14px/78px system-ui,sans-serif;color:#fff}
+#RUN.on{background:#c4161ccc}
+body.walk .hud,body.walk .b,body.walk #hp,body.walk #dbg,body.walk #tele{display:none!important}
+body.walk #joy,body.walk #RUN{display:block}
 </style>
 </head>
 <body>
@@ -58,6 +66,8 @@ canvas{width:100dvw!important;height:100dvh!important;touch-action:none}
 <div class="b sm" id="FS">⛶</div><div class="b sm" id="MUTE">🔊</div><div id="start"><button id="GO">TAP UNTUK MAIN FULLSCREEN</button></div>
 <div id="credit">Engine sound: vinish.dev CC BY 4.0</div>
 <div id="hp"><i id="z_front"></i><i id="z_left"></i><i id="z_right"></i><i id="z_back"></i></div>
+<div id="EXIT" class="act">KELUAR</div><div id="ENTER" class="act">MASUK</div>
+<div id="joy"><i></i></div><div id="RUN">LARI</div>
 <div id="rot">Putar HP ke posisi landscape</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script>addEventListener('error',e=>{const l=document.getElementById('load');l.style.display='block';l.style.color='#ff6a5a';l.textContent='Error: '+(e.message||'gagal memuat script '+((e.target&&e.target.src)||'/ Three.js, cek internet'))},true);</script>
@@ -293,7 +303,7 @@ function engine(dt,sp,slip){
  const t=AC.currentTime,set=(p,v)=>p.setTargetAtTime(v,t,.03),f=rpm/60*2,n=rpm/7500;
  if(cruise){const k=rpm/7500;
   set(cruise.src.playbackRate,lerpTable(RATE,rpm));set(cruise.lp.frequency,lerpTable(CUTOFF,rpm));
-  set(cruise.g.gain,(gas?1:.55)*(cut>0?.7:1));set(cruise.sub.frequency,f);set(cruise.sg.gain,.09*(1-k)+.015)}
+  set(cruise.g.gain,(gas?1:.55)*(cut>0?.7:1)*(walk.on?.45:1));set(cruise.sub.frequency,f);set(cruise.sg.gain,.09*(1-k)+.015)}
  set(snd.saw.frequency,f);set(snd.sq.frequency,f);set(snd.sub.frequency,f/2);
  set(snd.lp.frequency,300+n*n*(gas?4200:1400));set(snd.eng.gain,cruise?0:(gas?.13:.07)+n*.05-(cut>0?.06:0));
  set(snd.hiss.gain,boost*.025);set(snd.tur.frequency,1800+boost*4200);set(snd.whine.gain,boost*boost*.012);
@@ -482,10 +492,64 @@ function suspension(dt,sp,v){
  sus.yv+=(Math.random()-.5)*sp*.004;spring('y','yv',0);
  body.rotation.set(sus.p,0,sus.r);body.position.y=CONFIG.pivotBodi+clamp(sus.y,-.05,.04)}
 
+/* ===== JALAN KAKI ===== */
+const walk={on:false,x:0,z:0,i:0,yaw:0,pitch:0,jx:0,jy:0,run:false,amp:0,phase:0};
+const halfCar=()=>boxCar?[boxCar.max.x,boxCar.max.z]:[.85,2.25];
+/* posisi orang dalam koordinat mobil: x = kiri, z = depan */
+function carLocal(){const dx=walk.x-C.x,dz=walk.z-C.z,c=Math.cos(C.h),s=Math.sin(C.h);return[dx*c-dz*s,dx*s+dz*c]}
+function collide(){
+ let[lx,lz]=carLocal();const[w,l]=halfCar(),R=.35;
+ const nx=clamp(lx,-w,w),nz=clamp(lz,-l,l),d=Math.hypot(lx-nx,lz-nz);
+ if(d<R){
+  if(d>1e-4){lx=nx+(lx-nx)/d*R;lz=nz+(lz-nz)/d*R}
+  else if(w-Math.abs(lx)<l-Math.abs(lz))lx=(Math.sign(lx)||1)*(w+R);else lz=(Math.sign(lz)||1)*(l+R);
+  const c=Math.cos(C.h),sn=Math.sin(C.h);walk.x=C.x+lx*c+lz*sn;walk.z=C.z-lx*sn+lz*c}
+ /* tembok dan tumpukan ban di tepi lintasan */
+ let best=walk.i,bd=1e9;for(let k=-12;k<=12;k++){const i=(walk.i+k+N)%N,q=(pts[i].x-walk.x)**2+(pts[i].z-walk.z)**2;if(q<bd){bd=q;best=i}}
+ walk.i=best;const p=pts[best],r=rgt[best],u=(walk.x-p.x)*r.x+(walk.z-p.z)*r.z,lim=10.4-.6-R;
+ if(Math.abs(u)>lim){const e=u-Math.sign(u)*lim;walk.x-=r.x*e;walk.z-=r.z*e}
+ return u}
+function park(){for(const k in inp)inp[k]=0;C.vx=C.vz=C.yaw=C.speed=C.steer=0;C.drift=false;prevGas=0;gear=1;last=[null,null]}
+function exitCar(){
+ park();const c=Math.cos(C.h),s=Math.sin(C.h),side=-(halfCar()[0]+.7); /* setir kanan */
+ Object.assign(walk,{on:true,x:C.x+side*c,z:C.z-side*s,i:C.i,yaw:C.h+Math.PI/2,pitch:-.3,jx:0,jy:0,run:false,amp:0,phase:0});
+ collide();document.body.classList.add('walk')}
+function enterCar(){walk.on=false;park();cameraYaw=null;document.body.classList.remove('walk')}
+function walkUpdate(dt){
+ for(const k in inp)inp[k]=0;
+ const mag=Math.min(1,Math.hypot(walk.jx,walk.jy)),spd=walk.run?4:1.6,s=Math.sin(walk.yaw),c=Math.cos(walk.yaw);
+ if(mag>.08){const f=-walk.jy,r=walk.jx,n=spd/Math.max(1,Math.hypot(f,r))*dt;walk.x+=(s*f-c*r)*n;walk.z+=(c*f+s*r)*n}
+ const u=collide(),moving=mag>.08;
+ walk.amp+=((moving?1:0)-walk.amp)*Math.min(1,dt*10);
+ if(moving){const before=Math.floor(walk.phase/Math.PI);walk.phase+=Math.PI*spd*mag/(walk.run?1.2:.75)*dt;
+  if(Math.floor(walk.phase/Math.PI)!==before&&snd)snd.shot('lowpass',walk.run?700:480,walk.run?.16:.1,.09)}
+ const y=Y(walk.i,u)+1.7+Math.abs(Math.sin(walk.phase))*(walk.run?.05:.03)*walk.amp,cp=Math.cos(walk.pitch);
+ camera.position.set(walk.x,y,walk.z);
+ camera.lookAt(walk.x+s*cp,y+Math.sin(walk.pitch),walk.z+c*cp);
+ camera.fov=68;camera.updateProjectionMatrix()}
+function showWalkButtons(){
+ const[lx,lz]=carLocal(),[w,l]=halfCar(),near=Math.hypot(Math.max(0,Math.abs(lx)-w),Math.max(0,Math.abs(lz)-l))<2.5;
+ $('EXIT').style.display=started&&!walk.on&&!C.air&&Math.hypot(C.vx,C.vz)*3.6<5?'block':'none';
+ $('ENTER').style.display=walk.on&&near?'block':'none';
+ $('ENTER').style.bottom='calc(30px + env(safe-area-inset-bottom))'}
+$('EXIT').onpointerdown=e=>{e.preventDefault();exitCar()};
+$('ENTER').onpointerdown=e=>{e.preventDefault();enterCar()};
+/* joystick, lari, dan geser untuk melihat */
+{const joy=$('joy'),knob=joy.firstChild,run=$('RUN'),cv=renderer.domElement;let jid=null,lid=null,px=0,py=0;
+ const move=e=>{if(e.pointerId!==jid)return;const b=joy.getBoundingClientRect();let x=(e.clientX-b.left-b.width/2)/45,y=(e.clientY-b.top-b.height/2)/45;
+  const m=Math.max(1,Math.hypot(x,y));walk.jx=x/m;walk.jy=y/m;knob.style.transform=`translate(${walk.jx*36}px,${walk.jy*36}px)`};
+ const end=e=>{if(e.pointerId!==jid)return;jid=null;walk.jx=walk.jy=0;knob.style.transform=''};
+ joy.onpointerdown=e=>{e.preventDefault();jid=e.pointerId;joy.setPointerCapture(jid);move(e)};joy.onpointermove=move;joy.onpointerup=joy.onpointercancel=end;
+ run.onpointerdown=e=>{e.preventDefault();run.setPointerCapture(e.pointerId);walk.run=true;run.classList.add('on')};
+ run.onpointerup=run.onpointercancel=()=>{walk.run=false;run.classList.remove('on')};
+ cv.addEventListener('pointerdown',e=>{if(walk.on&&e.clientX>innerWidth/2){lid=e.pointerId;px=e.clientX;py=e.clientY;cv.setPointerCapture(lid)}});
+ cv.addEventListener('pointermove',e=>{if(e.pointerId!==lid||!walk.on)return;walk.yaw-=(e.clientX-px)*.005;walk.pitch=clamp(walk.pitch-(e.clientY-py)*.004,-1.1,1.1);px=e.clientX;py=e.clientY});
+ for(const ev of['pointerup','pointercancel'])cv.addEventListener(ev,e=>{if(e.pointerId===lid)lid=null})}
+
 /* ===== LOOP ===== */
 const clock=new T.Clock(),tmp=V(0,0,0);
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.033);if(dt<=0)return;
- const{vf,sp,slip}=started?step(dt):{vf:0,sp:0,slip:0},fx=Math.sin(C.h),fz=Math.cos(C.h);
+ const{vf,sp,slip}=started&&!walk.on?step(dt):{vf:0,sp:0,slip:0},fx=Math.sin(C.h),fz=Math.cos(C.h);
  engine(dt,sp,slip);
  car.position.set(C.x,C.y+.02,C.z);car.rotation.y=C.h;
  if(!C.air){const pitch=Math.atan2(gh(C.x-fx*1.35,C.z-fz*1.35)-gh(C.x+fx*1.35,C.z+fz*1.35),2.7),
@@ -496,6 +560,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  wheels.forEach(w=>{if(w.front){w.st+=(C.steer*.55-w.st)*Math.min(1,dt*12);w.piv.rotation.y=-w.st}w.a+=vf/w.r*dt;w.spin.rotation.x=w.a});
  car.updateMatrixWorld();
  dmgUpdate(dt);
+ showWalkButtons();
  [-1,1].forEach((s,k)=>{if(slip>.15){tmp.set(s*rearW.x,.03,rearW.z).applyMatrix4(car.matrixWorld);skid(k,tmp);if(Math.random()<dt*45*slip)puffAt(tmp)}else last[k]=null});
  smoke.forEach(o=>{if(o.life<=0)return;o.life-=dt*.8;o.s.position.y+=dt*1.1;o.s.scale.setScalar(.6+(1-o.life)*3.5);o.s.material.opacity=Math.max(0,o.life)*.45;if(o.life<=0)o.s.visible=false});
  /* kamera: mengikuti arah velocity, lag maksimal 20 derajat */
@@ -516,6 +581,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   lookWant.set(mx*CONFIG.cameraLookAhead,1,mz*CONFIG.cameraLookAhead);lookOff.lerp(lookWant,k);
   camera.lookAt(C.x+lookOff.x,C.y+lookOff.y,C.z+lookOff.z)}
  fov+=(62+8*fast-fov)*Math.min(1,dt*3);camera.fov=fov;camera.updateProjectionMatrix();
+ if(walk.on)walkUpdate(dt);
  sun.position.set(C.x+30,C.y+45,C.z-20);sun.target.position.set(C.x,C.y,C.z);
  $('score').textContent=Math.floor(score).toLocaleString('id-ID');$('mult').textContent='x'+mult;
  $('kmh').textContent=Math.round(sp*3.6);const bar=$('rpm').firstChild;bar.style.width=rpm/75+'%';bar.style.background=rpm>6800?'#ff4136':'#3be07a';
