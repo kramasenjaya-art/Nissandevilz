@@ -336,7 +336,7 @@ function engine(dt,sp,slip){
  rpm+=(goal-rpm)*Math.min(1,dt*(goal>rpm?5:3.5));
  if(rpm>7500)rpm=7200;
  boost=clamp(boost+(gas&&rpm>3000?dt*.8:-dt*3),0,1);
- if(!gas&&prevGas&&rpm>4500&&boost>.3&&snd){snd.shot('highpass',2500,.22,.35);boost=0}
+ 
  prevGas=gas;
  if(!snd)return;
  const t=AC.currentTime,set=(p,v)=>p.setTargetAtTime(v,t,.03),f=rpm/60*2,n=rpm/7500;
@@ -345,7 +345,7 @@ function engine(dt,sp,slip){
   set(cruise.g.gain,(gas?1:.55)*(cut>0?.7:1)*(walk.on?.45:1));set(cruise.sub.frequency,f);set(cruise.sg.gain,.09*(1-k)+.015)}
  set(snd.saw.frequency,f);set(snd.sq.frequency,f);set(snd.sub.frequency,f/2);
  set(snd.lp.frequency,300+n*n*(gas?4200:1400));set(snd.eng.gain,cruise?0:(gas?.13:.07)+n*.05-(cut>0?.06:0));
- set(snd.hiss.gain,boost*.025);set(snd.tur.frequency,1800+boost*4200);set(snd.whine.gain,boost*boost*.012);
+ 
  set(snd.tyre.gain,slip>.05&&!C.air?slip*clamp(sp/20,0,1)*.09:0)}
 
 /* mesin: 1 sampel cruising, sintesis lama sebagai cadangan */
