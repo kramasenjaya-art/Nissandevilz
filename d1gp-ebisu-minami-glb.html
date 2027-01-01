@@ -98,9 +98,10 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 THREE.ColorManagement.enabled=false; /* warna peta tetap sama seperti sebelumnya */
 const RAD=Math.PI/180;
 const CONFIG={
- /* fisika drift */
- belokNormal:1.9,belokDrift:2.8,gripNormal:8,gripDrift:.9,gripLepasGas:3,tenagaGasDrift:1.3,
- tenagaGas:12,gayaRem:22,rugiSpeedDrift:3,topSpeed:100,sudutBantuan:55*Math.PI/180,
+ /* fisika drift (bicycle model) */
+ sumbuDepan:1.25,sumbuBelakang:1.25,inersiaYaw:2.1,gripBan:26,slipPuncak:.14,gripLuncur:.8,
+ gasLepasBelakang:.28,gripKunci:.5,pulihHandbrake:.75,sudutLepasGas:.12,sudutGasPenuh:.74,bantuan:3.5,
+ tenagaGas:12,gayaRem:22,topSpeed:100,
  /* setelan kamera */
  cameraDistance:5.5,cameraHeight:2,cameraFollowSpeed:2.4,cameraMaxLag:20*Math.PI/180,cameraLookAhead:6,
  /* suspensi */
@@ -477,51 +478,89 @@ let score=0,combo=0,idle=0,mult=1,prevHeld=false,cameraYaw=null,camDist=CONFIG.c
 const lookOff=V(),lookWant=V(),camOff=V(),camWant=V();
 const sus={r:0,rv:0,p:0,pv:0,y:0,yv:0,v:0,air:false};
 const wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a));
-function reset(){const i=C.i||startI;Object.assign(C,{x:pts[i].x,z:pts[i].z,y:pts[i].y,h:Math.atan2(tan[i].x,tan[i].z),vx:0,vz:0,vy:0,yaw:0,steer:0,drift:false,air:false,dir:0,speed:0,my:Math.atan2(tan[i].x,tan[i].z),da:0,grace:0,i});combo=0;last=[null,null];cameraYaw=null;if(source)build()}
+function reset(){const i=C.i||startI;Object.assign(C,{x:pts[i].x,z:pts[i].z,y:pts[i].y,h:Math.atan2(tan[i].x,tan[i].z),vx:0,vz:0,vy:0,yaw:0,steer:0,drift:false,air:false,dir:0,speed:0,my:Math.atan2(tan[i].x,tan[i].z),da:0,grace:0,thr:0,ax:0,delta:0,rec:1,calm:0,i});combo=0;last=[null,null];cameraYaw=null;if(source)build()}
 C.i=startI;reset();
 function find(x,z){let b=C.i,bd=1e9;for(let k=-15;k<=15;k++){const i=(C.i+k+N)%N,d=(pts[i].x-x)**2+(pts[i].z-z)**2;if(d<bd){bd=d;b=i}}return b}
 function gh(x,z){if(inPark(x,z))return PK.H;const i=find(x,z),p=pts[i],dx=x-p.x,dz=z-p.z,a=(dx*tan[i].x+dz*tan[i].z)/DS,u=dx*rgt[i].x+dz*rgt[i].z,j=(i+(a<0?N-1:1))%N,f=Math.min(Math.abs(a),1);
  return Y(i,u)*(1-f)+Y(j,u)*f}
 function lose(){score=0;combo=0;mult=1;C.drift=false}
 const toward=(a,b,m)=>a+clamp(b-a,-m,m);
-let prevDrf=false,vSide=0,slipDeg=0;
+let prevDrf=false,vSide=0,slipDeg=0,rearSlip=0,driftDeg=0;
+/* kurva ban: naik sampai slip puncak, lalu turun pelan */
+const tyreCurve=a=>{const p=CONFIG.slipPuncak,x=Math.abs(a),m=x<p?Math.sin(x/p*Math.PI/2):CONFIG.gripLuncur+(1-CONFIG.gripLuncur)*Math.exp(-(x-p)/.35);return Math.sign(a)*m};
 function step(dt){
- const fx=Math.sin(C.h),fz=Math.cos(C.h),rx=-fz,rz=fx;
+ let fx=Math.sin(C.h),fz=Math.cos(C.h),rx=-fz,rz=fx;
  let vf=C.vx*fx+C.vz*fz,vr=C.vx*rx+C.vz*rz;const sp=Math.hypot(vf,vr);
- const want=inp.R-inp.L;C.steer+=(want-C.steer)*(1-Math.exp(-(want?(C.drift?20:8):14)*dt));const st=clamp(C.steer+(DMG.right-DMG.left)*.18,-1,1),beta=Math.atan2(vr,Math.abs(vf)+.5);
+ const want=inp.R-inp.L,drf=!!inp.DRF,hb=!!inp.HB;
+ /* input setir tetap cepat; lepas tombol saat drift = caster */
+ C.steer+=(want-C.steer)*(1-Math.exp(-(want?(C.drift?20:8):(C.drift?9:14))*dt));
+ const st=clamp(C.steer+(DMG.right-DMG.left)*.18,-1,1);
+ C.thr=toward(C.thr||0,inp.GAS?1:0,dt*(inp.GAS?3:3.5));
+ C.rec=hb||drf?0:Math.min(1,(C.rec===undefined?1:C.rec)+dt/CONFIG.pulihHandbrake);
  if(!C.air){
-  const kick=inp.DRF&&!prevDrf,hand=!!(inp.HB||inp.DRF),ab=Math.abs(beta),d=Math.sign(vr)||-Math.sign(st);
-  if(sp>7&&vf>0&&hand&&Math.abs(st)>.2)C.drift=true;
-  if(kick&&sp>7)C.yaw-=st*1;
-  if(C.drift&&(sp<6||vf<0||(ab<.12&&!hand&&Math.abs(st)<.2)))C.drift=false;
-  const push=CONFIG.tenagaGas*(C.drift?CONFIG.tenagaGasDrift:1)*Math.max(0,1-vf/52)*(DMG.front>=.6?.8:1);
-  let grip=C.drift?(inp.GAS||hand?CONFIG.gripDrift:CONFIG.gripLepasGas):CONFIG.gripNormal;
-  if(ab>CONFIG.sudutBantuan)grip+=(ab-CONFIG.sudutBantuan)*14; /* anti-spin bertahap */
-  let tg;
-  if(C.drift){
-   const path=grip*Math.sin(ab)*Math.cos(ab)+(inp.GAS?push*Math.sin(ab)/Math.max(sp,8):0); /* laju putar arah gerak */
-   const k=-st*d; /* + searah drift, - counter */
-   if(k>.05)tg=d*(path+k*(CONFIG.belokDrift-path)*clamp((.87-ab)/.3,0,1));
-   else if(k<-.05)tg=hand||ab<.35?-st*CONFIG.belokDrift:d*(path+k*CONFIG.belokDrift);
-   else tg=inp.GAS?d*(path-.12):0;
-  }else tg=-st*clamp(vf/8,-1,1)*(CONFIG.belokNormal-Math.min(sp,40)*.012);
-  C.yaw+=(tg-C.yaw)*Math.min(1,dt*(C.drift?17.5:7));
-  if(inp.GAS&&cut===0)vf+=push*dt;
-  if(inp.BRK)vf-=(vf>.5?CONFIG.gayaRem:vf>-9?6:0)*dt;
-  if(inp.HB&&!C.drift&&Math.abs(vf)>.3)vf-=Math.sign(vf)*5*dt;
-  vr*=Math.exp(-grip*dt);
+  const A=CONFIG.sumbuDepan,B=CONFIG.sumbuBelakang,G=CONFIG.gripBan,broken=DMG.front>=.6;
+  let w=-C.yaw; /* positif = belok kanan */
+  if(drf&&!prevDrf&&sp>7)w+=st*1;
+  if(sp>7&&vf>0&&(((hb||drf)&&Math.abs(st)>.2)||Math.abs(Math.atan2(vr,vf))>.21))C.drift=true;
+  const push=CONFIG.tenagaGas*(C.drift?1.3:1)*Math.max(0,1-vf/52)*(broken?.8:1);
+  const n=Math.max(1,Math.ceil(dt/.006)),h=dt/n;
+  for(let s=0;s<n;s++){
+   const u=C.vx*fx+C.vz*fz,v=C.vx*rx+C.vz*rz,V2=Math.hypot(u,v),au=Math.max(Math.abs(u),4);
+   const vfy=v+A*w,vry=v-B*w;
+   /* weight transfer: rem = beban ke depan, gas = beban ke belakang */
+   const wt=clamp(-(C.ax||0)*.012,-.13,.17),Nf=A===B?.5+wt:B/(A+B)+wt,Nr=1-Nf;
+   /* sudut setir roda depan */
+   const path=clamp(Math.atan2(vfy,au),-.85,.85),lock=clamp(.1+5/Math.max(au,8),.25,.55);
+   const delta=C.drift&&u>3?clamp(path+st*.18,-.9,.9):st*lock;
+   C.delta=delta;
+   const af=Math.atan2(vfy,au)-delta*Math.sign(u||1),ar=Math.atan2(vry,au);
+   rearSlip=ar;
+   const Ff=-G*Nf*tyreCurve(af);
+   let muR=1-(C.drift?CONFIG.gasLepasBelakang:.08)*C.thr;
+   muR*=CONFIG.gripKunci+(1-CONFIG.gripKunci)*C.rec;
+   let Fr=-G*Nr*muR*tyreCurve(ar),FrL=0;
+   if(hb){ /* roda belakang terkunci: gesekan melawan arah gerak ban */
+    const m=Math.hypot(u,vry)||1,F=G*Nr*CONFIG.gripKunci*Math.min(1,m/2);Fr=-F*vry/m;FrL=-F*u/m}
+   let aL=-Ff*Math.sin(delta)*.35+FrL+(!hb&&cut===0?push*C.thr:0),aY=Ff*Math.cos(delta)+Fr;
+   if(inp.BRK)aL-=u>.5?CONFIG.gayaRem:u>-9?6:0;
+   C.ax=(C.ax||0)+(aL-(C.ax||0))*Math.min(1,h*7);
+   let dw=(A*Ff*Math.cos(delta)-B*Fr)/CONFIG.inersiaYaw;
+   /* bantuan arcade tipis: gas mengatur sudut drift */
+   const th=-Math.atan2(v,Math.max(u,1)); /* positif = drift kanan */
+   if(C.drift&&V2>7&&u>0&&!hb){
+    if(Math.abs(th)>.2)C.dir=Math.sign(th);else if(!C.dir)C.dir=Math.sign(want)||Math.sign(w)||1;
+    const d=C.dir,k=st*d;
+    let tgt=CONFIG.sudutLepasGas+(CONFIG.sudutGasPenuh-CONFIG.sudutLepasGas)*C.thr+(k>0?.18*k:.36*k);
+    if(!want&&C.thr<.15)tgt=0;
+    const gdot=(aY*u-aL*v)/Math.max(V2*V2,49); /* laju belok arah gerak */
+    dw=dw*.15+(gdot+(tgt*d-th)*2.6-w)*CONFIG.bantuan}
+   if(Math.abs(th)>.9&&u>0)dw-=(th-Math.sign(th)*.9)*-14+w*3; /* anti-spin */
+   C.vx+=(fx*aL+rx*aY)*h;C.vz+=(fz*aL+rz*aY)*h;
+   w=clamp(w+dw*h,-3.2,3.2);
+   /* pelan / mundur: kinematik biar stabil */
+   const slow=clamp((6-Math.abs(u))/4,0,1);
+   if(slow>0){const k=Math.min(1,h*12*slow),wk=u*Math.tan(delta)/(A+B),v2=C.vx*rx+C.vz*rz,dv=(wk*B-v2)*k;
+    w+=(wk-w)*k;C.vx+=rx*dv;C.vz+=rz*dv}
+   C.h-=w*h;fx=Math.sin(C.h);fz=Math.cos(C.h);rx=-fz;rz=fx}
+  C.yaw=-w;
+  vf=C.vx*fx+C.vz*fz;vr=C.vx*rx+C.vz*rz;
+  const ab=Math.abs(Math.atan2(vr,Math.abs(vf)+.5));
+  C.calm=ab<.1&&!hb&&!drf&&Math.abs(w)<.6?(C.calm||0)+dt:0;
+  if(C.drift&&(Math.hypot(vf,vr)<6||vf<0||C.calm>.35))C.drift=false;
+  if(!C.drift)C.dir=0;
   const i=C.i,sl=(pts[(i+1)%N].y-pts[(i+N-1)%N].y)/(2*DS);
   const u=(C.x-pts[i].x)*rgt[i].x+(C.z-pts[i].z)*rgt[i].z;
-  if(C.drift&&inp.GAS&&(Math.abs(u)<=7||inPark(C.x,C.z))){
-   /* gas ditahan: speed hanya turun 3 km/h per detik */
-   const now=Math.hypot(vf,vr),goal=inp.HB?now:inp.BRK?Math.max(0,sp-60/3.6*dt):Math.min(CONFIG.topSpeed/3.6,Math.max(now,sp+.6*dt*(DMG.front>=.6?.5:1))),f=now>.1?goal/now:1;vf*=f;vr*=f;
+  if(C.drift&&inp.GAS&&!inp.HB&&(Math.abs(u)<=7||inPark(C.x,C.z))){
+   /* gas penuh saat drift: speed bertahan */
+   const now=Math.hypot(vf,vr),goal=inp.BRK?Math.max(0,sp-60/3.6*dt):Math.min(CONFIG.topSpeed/3.6,Math.max(now,sp+.6*dt*(DMG.front>=.6?.5:1))),f=now>.1?goal/now:1;vf*=f;vr*=f;
   }else{
    vf-=(inPark(C.x,C.z)?0:9.8)*clamp(sl,-.2,.2)*(fx*tan[i].x+fz*tan[i].z)*dt*.7;
    vf-=vf*(Math.abs(u)>7&&!inPark(C.x,C.z)?.7:.07)*dt;
    if(!inp.GAS&&!inp.BRK&&Math.abs(vf)<.6)vf*=.9}
   vf=Math.min(vf,CONFIG.topSpeed/3.6)}
- prevDrf=inp.DRF;C.h+=C.yaw*dt;
- C.vx=fx*vf+rx*vr;C.vz=fz*vf+rz*vr;const ox=C.x,oz=C.z;C.x+=C.vx*dt;C.z+=C.vz*dt;
+ prevDrf=inp.DRF;if(C.air)C.h+=C.yaw*dt;
+ else{C.vx=fx*vf+rx*vr;C.vz=fz*vf+rz*vr}
+ const ox=C.x,oz=C.z;C.x+=C.vx*dt;C.z+=C.vz*dt;
  const wasPk=ox>PK.ex+8&&inPark(ox,oz);
  if(wasPk){if(!inPark(C.x,C.z,1)&&inPark(ox,oz,1)){C.x=ox;C.z=oz;C.vx*=-.25;C.vz*=-.25}
   for(const[qx,qz,qr]of obst){const dx=C.x-qx,dz=C.z-qz,d=Math.hypot(dx,dz),m=qr+1.3;if(d<m&&d>.01){C.x=qx+dx/d*m;C.z=qz+dz/d*m;const vn=-(C.vx*dx+C.vz*dz)/d;if(vn>0){C.vx+=dx/d*vn*1.3;C.vz+=dz/d*vn*1.3;if(vn>2.5)crash(-dx/d,-dz/d,vn)}}}}
@@ -533,7 +572,7 @@ function step(dt){
  const g=gh(C.x,C.z);C.vy-=14*dt;const ny=C.y+C.vy*dt;
  if(ny<=g+.02){C.vy=clamp((g-C.y)/dt,-12,7);C.y=g;C.air=false}else{C.y=ny;C.air=ny-g>.12}
  const speed=Math.hypot(vf,vr),side=Math.abs(vr),sliding=!C.air&&vf>0&&side>3&&speed>7;
- vSide=vr;slipDeg=speed>1?Math.atan2(vr,vf)*57.3:0;
+ vSide=vr;slipDeg=rearSlip*57.3;driftDeg=speed>1?Math.atan2(vr,vf)*57.3:0;
  if(sliding){combo+=dt;idle=0}else{idle+=dt;if(idle>1.2)combo=0}
  mult=combo>6?3:combo>3?2:1;
  if(sliding)score+=side*mult*dt*6;
@@ -550,7 +589,7 @@ function fitUpdate(dt,sp){
  for(const w of wheels){if(!w.base)w.base=w.piv.position.clone();
   const sign=w.base.x>0?1:-1,c=-(w.front?fit.cf:fit.cr)*Math.PI/180;
   w.piv.children[0].rotation.z=sign*c;
-  w.piv.position.set(w.base.x+sign*fit.off/100,w.base.y+.11*Math.sin(c)-w.r*(1-Math.cos(c)),w.base.z)}
+  const R=w.R||w.r;w.piv.position.set(w.base.x+sign*fit.off/100,w.base.y-(w.r-R)+.11*Math.sin(c)-R*(1-Math.cos(c)),w.base.z)}
  const bump=Math.abs(C.vy-lastVy)>.35;lastVy=C.vy;
  if(fitStatic()&&!C.air&&sp>8&&(bump||Math.random()<dt*.5)){sus.yv+=.12;let n=0;
   for(const p of sparks){if(p.life>0)continue;p.life=.25+Math.random()*.2;p.m.visible=true;
@@ -571,7 +610,7 @@ initFit();
 /* ===== VELG ===== */
 const RIM_BASE='https://cdn.jsdelivr.net/gh/kramasenjaya-art/Nissandevilz@main/';
 const RIMS={meister:['MEISTER S1','work_meister_s1_3p_wheel.glb'],vskf:['VS-KF','work_vs-kf.glb'],crkai:['CR KAI','racing_wheel_-_work_emotion_cr-kai.glb']};
-const rimCache={},rimFlip={};let rimNow='',rimWant='',rimTimer=0;
+const rimCache={},rimFlip={},rimDia=new Set();let rimNow='',rimWant='',rimTimer=0;
 const envTex=tex(256,128,g=>{const gr=g.createLinearGradient(0,0,0,128);
  for(const[p,c]of[[0,'#5f8fd0'],[.45,'#eef6ff'],[.52,'#8a9098'],[1,'#50545a']])gr.addColorStop(p,c);g.fillStyle=gr;g.fillRect(0,0,256,128);
  g.fillStyle='#fff';for(const x of[30,110,190])g.fillRect(x,20,14,40)});
@@ -611,12 +650,14 @@ function mountRim(w){
  if(!w.width){car.updateMatrixWorld(true);const inv=spin.matrixWorld.clone().invert(),bx=new T.Box3();
   old.traverse(o=>{if(!o.isMesh)return;if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();bx.union(o.geometry.boundingBox.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld)))});
   w.width=clamp(bx.max.x-bx.min.x||.22,.18,.28)}
- const{obj,size,merged}=rimCache[rimNow],R=w.r,rr=R*.66,W=w.width,tw=W*.9,g=new T.Group(),holder=new T.Group();
- holder.add(obj.clone(true));holder.scale.set(W/size.x,rr*2/size.y,rr*2/size.z);
+ const{obj,size,merged}=rimCache[rimNow],R=w.r*.95,rr=R*.8,W=w.width,tw=W*.86,g=new T.Group(),holder=new T.Group();
+ holder.add(obj.clone(true));const dia=Math.max(size.y,size.z),k=rr*2/dia;holder.scale.setScalar(k); /* uniform dari diameter, lip = 0.80x ban */
+ holder.position.x=W/2-size.x*k/2; /* muka velg tetap rata sisi luar ban */
+ w.R=R;if(!rimDia.has(rimNow)){rimDia.add(rimNow);rimLog('DIAMETER '+rimNow+': ban luar '+(R*2).toFixed(3)+' m, lip velg '+(dia*k).toFixed(3)+' m, rasio '+(dia*k/(R*2)).toFixed(2))}
  holder.rotation.y=(rimNow==='meister')!==!!rimFlip[rimNow]?Math.PI:0;g.add(holder);
  const disc=new T.Mesh(new T.CylinderGeometry(rr*.62,rr*.62,.012,28),discMat);disc.rotation.z=Math.PI/2;disc.position.x=-W*.15;g.add(disc);
- const lip=new T.Mesh(new T.TorusGeometry(rr*.975,.008,8,40),lipMat);lip.rotation.y=Math.PI/2;lip.position.x=W/2-.004;g.add(lip);
- const h=W/2,pts2=[[rr,-h],[rr+.02,-h*.98],[R-.04,-tw/2],[R-.01,-tw*.42],[R,-tw*.32],[R,tw*.32],[R-.01,tw*.42],[R-.04,tw/2],[rr+.02,h*.98],[rr,h]].map(p=>new T.Vector2(p[0],p[1]));
+ const lip=new T.Mesh(new T.TorusGeometry(rr-.008,.008,8,40),lipMat);lip.rotation.y=Math.PI/2;lip.position.x=W/2-.004;g.add(lip);
+ const h=W/2,sw=R-rr,pts2=[[rr,-h],[rr+sw*.18,-h*.98],[R-sw*.35,-tw*.5],[R-sw*.1,-tw*.46],[R,-tw*.38],[R,tw*.38],[R-sw*.1,tw*.46],[R-sw*.35,tw*.5],[rr+sw*.18,h*.98],[rr,h]].map(p=>new T.Vector2(p[0],p[1]));
  const tire=new T.Mesh(new T.LatheGeometry(pts2,36),rubber);tire.rotation.z=-Math.PI/2;tire.castShadow=true;g.add(tire);
  for(const u of[-.16,0,.16]){const ring=new T.Mesh(new T.CylinderGeometry(R+.002,R+.002,.008,36,1,true),groove);ring.rotation.z=Math.PI/2;ring.position.x=u*tw;g.add(ring)}
  if(w.base.x<0)g.rotation.y=Math.PI; /* sisi seberang dicerminkan */
@@ -655,7 +696,7 @@ function suspension(dt,sp,v){
  if(sus.air&&!C.air){sus.yv-=.55;sus.pv+=.35}sus.air=C.air;
  const spring=(k,vk,goal)=>{sus[vk]+=((goal-sus[k])*CONFIG.pegas*(st?2.8:1)-sus[vk]*(st?CONFIG.redaman*2:CONFIG.redaman))*dt;sus[k]+=sus[vk]*dt};
  const st=fitStatic();spring('r','rv',clamp(v*C.yaw*.0018+vSide*.004,-.096,.096)*(st?.25:1));
- spring('p','pv',clamp(-acc*.0022,-.045,.045)*(st?.4:1));
+ spring('p','pv',clamp(-acc*.003,-.055,.065)*(st?.4:1));
  sus.yv+=(Math.random()-.5)*sp*.004;spring('y','yv',0);
  body.rotation.set(sus.p+Math.atan((fit.hr-fit.hf)/100/2.6),0,sus.r);body.position.y=CONFIG.pivotBodi+(fit.hf+fit.hr)/200+clamp(sus.y,st?-.015:-.05,st?.012:.04)}
 
@@ -679,7 +720,7 @@ function collide(ox=walk.x,oz=walk.z){
  walk.i=best;const p=pts[best],r=rgt[best],u=(walk.x-p.x)*r.x+(walk.z-p.z)*r.z,lim=10.4-.6-R;
  if(Math.abs(u)>lim){const e=u-Math.sign(u)*lim;walk.x-=r.x*e;walk.z-=r.z*e}
  return u}
-function park(){for(const k in inp)inp[k]=0;C.vx=C.vz=C.yaw=C.speed=C.steer=0;C.drift=false;prevGas=0;gear=1;last=[null,null]}
+function park(){for(const k in inp)inp[k]=0;C.vx=C.vz=C.yaw=C.speed=C.steer=C.thr=C.ax=C.delta=0;C.rec=1;C.drift=false;prevGas=0;gear=1;last=[null,null]}
 function exitCar(){
  park();const c=Math.cos(C.h),s=Math.sin(C.h),side=-(halfCar()[0]+.7); /* setir kanan */
  Object.assign(walk,{on:true,x:C.x+side*c,z:C.z-side*s,i:C.i,yaw:C.h+Math.PI/2,pitch:-.3,jx:0,jy:0,run:false,amp:0,phase:0});
@@ -840,7 +881,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   car.rotation.x+=(pitch-car.rotation.x)*k;car.rotation.z+=(roll-car.rotation.z)*k}
  else car.rotation.x+=dt*.12;
  suspension(dt,sp,vf);
- wheels.forEach(w=>{if(w.front){w.st+=(C.steer*(C.drift?.873:.55)-w.st)*Math.min(1,dt*(C.drift?30:12));w.piv.rotation.y=-w.st}w.a+=vf/w.r*dt;w.spin.rotation.x=w.a});
+ wheels.forEach(w=>{if(w.front){w.st+=((C.delta||0)-w.st)*Math.min(1,dt*(C.drift?30:12));w.piv.rotation.y=-w.st}w.a+=vf/(w.R||w.r)*dt;w.spin.rotation.x=w.a});
  car.updateMatrixWorld();
  dmgUpdate(dt);fitUpdate(dt,sp);rimUpdate();
  if(walk.on||cine)$('fitp').style.display='none';
@@ -853,7 +894,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  $('score').textContent=Math.floor(score).toLocaleString('id-ID');$('mult').textContent='x'+mult;
  $('kmh').textContent=Math.round(sp*3.6);const bar=$('rpm').firstChild;bar.style.width=rpm/75+'%';bar.style.background=rpm>6800?'#ff4136':'#3be07a';
  const tl=$('tele');tl.style.display=$('dbg').style.display==='block'?'block':'none';
- tl.textContent='slip '+slipDeg.toFixed(0)+'° | '+(sp*3.6).toFixed(0)+' km/h | drift '+(C.drift?'ON':'off')+(audioErr?' | '+audioErr:'');
+ tl.textContent='slip blk '+slipDeg.toFixed(0)+'° | drift '+driftDeg.toFixed(0)+'° | '+(sp*3.6).toFixed(0)+' km/h | drift '+(C.drift?'ON':'off')+(audioErr?' | '+audioErr:'');
  if(dc.on&&!walk.on)setDigi(false);
  if(dc.on)dcRender();else renderer.render(scene,camera)}
 
