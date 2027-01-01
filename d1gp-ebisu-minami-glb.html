@@ -57,11 +57,13 @@ body.walk .hud,body.walk .b,body.walk #hp,body.walk #dbg,body.walk #tele{display
 #CINE{bottom:calc(84px + env(safe-area-inset-bottom))}
 body.cine .hud,body.cine .b,body.cine #hp,body.cine #dbg,body.cine #tele,body.cine #credit{display:none!important}
 body.walk #joy,body.walk #RUN{display:block}
-#vf,#dcui{position:fixed;display:none;left:50%;top:50%;transform:translate(-50%,-50%);height:76dvh;width:101.33dvh;max-width:70vw;max-height:52.5vw;pointer-events:none}
+#vf,#dcui{position:fixed;display:none;left:50%;top:50%;transform:translate(-50%,-50%);width:min(135dvh,70vw);height:min(75.9375dvh,39.375vw);pointer-events:none}
 #vf{z-index:3;border:8px solid #2a2a2a;border-radius:12px;box-shadow:0 0 0 2px #888,0 0 0 100vmax #000d}
 #dcui{z-index:4;font:700 13px monospace;color:#fff;text-shadow:1px 1px 0 #000}#dcui>*{position:absolute;top:16px}#dcui span{left:18px;color:#ff4a3a}#dcui b{left:45%}#dcui span:last-child{left:auto;right:18px;color:#fff}
 .dc{position:fixed;display:none;z-index:7;right:calc(10px + env(safe-area-inset-right));width:74px;padding:9px 0;text-align:center;font:800 11px system-ui,sans-serif;color:#fff;background:#222d;border:2px solid #fff8;border-radius:10px;touch-action:none}
 #KAM{top:8px}#ZI{top:52px}#ZO{top:96px}#SNAP{top:144px;background:#c4161c;padding:15px 0}
+#vf .g{position:absolute;background:#fff6}#vf .v{top:0;bottom:0;width:1px}#vf .h{left:0;right:0;height:1px}#vf .d{left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%}body.nogrid #vf .g{display:none}
+#GRID{top:198px}
 body.walk #KAM{display:block}body.digi #vf,body.digi #dcui,body.digi .dc{display:block}body.digi #ENTER{display:none!important}
 #flash{position:fixed;inset:0;z-index:12;background:#fff;opacity:0;pointer-events:none}
 </style>
@@ -83,8 +85,8 @@ body.walk #KAM{display:block}body.digi #vf,body.digi #dcui,body.digi .dc{display
 <div id="CINE" class="act">SINEMATIK</div><div id="STOPC" class="act">✕ KELUAR</div>
 <div id="joy"><i></i></div><div id="RUN">LARI</div>
 <div class="b sm" id="FIT">FITMENT</div><div id="fitp"></div><div id="camp"></div><div id="rimmsg"></div>
-<canvas id="vf" width="640" height="480"></canvas><div id="dcui"><span>● REC</span><b id="dczoom">x1.0</b><span>▮▮▮▯</span></div><div id="flash"></div>
-<div id="KAM" class="dc">KAMERA</div><div id="ZI" class="dc">ZOOM +</div><div id="ZO" class="dc">ZOOM −</div><div id="SNAP" class="dc">JEPRET</div>
+<div id="vf"><i class="g v" style="left:33.33%"></i><i class="g v" style="left:66.66%"></i><i class="g h" style="top:33.33%"></i><i class="g h" style="top:66.66%"></i><i class="g d"></i></div><div id="dcui"><span>● REC</span><b id="dczoom">x1.0</b><span>▮▮▮▯</span></div><div id="flash"></div>
+<div id="KAM" class="dc">KAMERA</div><div id="ZI" class="dc">ZOOM +</div><div id="ZO" class="dc">ZOOM −</div><div id="SNAP" class="dc">JEPRET</div><div id="GRID" class="dc">GRID</div>
 <div id="rot">Putar HP ke posisi landscape</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script>addEventListener('error',e=>{const l=document.getElementById('load');l.style.display='block';l.style.color='#ff6a5a';l.textContent='Error: '+(e.message||'gagal memuat script '+((e.target&&e.target.src)||'/ Three.js, cek internet'))},true);</script>
@@ -611,7 +613,7 @@ function mountRim(w){
   w.width=clamp(bx.max.x-bx.min.x||.22,.18,.28)}
  const{obj,size,merged}=rimCache[rimNow],R=w.r,rr=R*.66,W=w.width,tw=W*.9,g=new T.Group(),holder=new T.Group();
  holder.add(obj.clone(true));holder.scale.set(W/size.x,rr*2/size.y,rr*2/size.z);
- if(rimFlip[rimNow])holder.rotation.y=Math.PI;g.add(holder);
+ holder.rotation.y=(rimNow==='meister')!==!!rimFlip[rimNow]?Math.PI:0;g.add(holder);
  const disc=new T.Mesh(new T.CylinderGeometry(rr*.62,rr*.62,.012,28),discMat);disc.rotation.z=Math.PI/2;disc.position.x=-W*.15;g.add(disc);
  const lip=new T.Mesh(new T.TorusGeometry(rr*.975,.008,8,40),lipMat);lip.rotation.y=Math.PI/2;lip.position.x=W/2-.004;g.add(lip);
  const h=W/2,pts2=[[rr,-h],[rr+.02,-h*.98],[R-.04,-tw/2],[R-.01,-tw*.42],[R,-tw*.32],[R,tw*.32],[R-.01,tw*.42],[R-.04,tw/2],[rr+.02,h*.98],[rr,h]].map(p=>new T.Vector2(p[0],p[1]));
@@ -644,8 +646,8 @@ async function pickRim(k){rimWant=k;if(rimCache[k])return useRim(k);if(rimBusy[k
  if(rimWant!==k)return;if(ok)useRim(k);else{rimMsg('velg gagal load, buka LOG');$('dbg').style.display='block'}}
 $('fitp').insertAdjacentHTML('afterbegin',Object.entries(RIMS).map(([k,r])=>`<button data-r="${k}">${r[0]}</button>`).join(''));
 $('fitp').addEventListener('click',e=>{const k=e.target.dataset.r;if(!k)return;
- if(k===rimNow){rimFlip[k]=!rimFlip[k];try{localStorage.setItem('s13flipvelg',JSON.stringify(rimFlip))}catch(x){}}else pickRim(k)});
-{let k='meister';try{const v=localStorage.getItem('s13rim');if(RIMS[v])k=v;Object.assign(rimFlip,JSON.parse(localStorage.getItem('s13flipvelg')))}catch(e){}pickRim(k)}
+ if(k===rimNow){rimFlip[k]=!rimFlip[k];try{localStorage.setItem('s13flipvelg2',JSON.stringify(rimFlip))}catch(x){}}else pickRim(k)});
+{let k='meister';try{const v=localStorage.getItem('s13rim');if(RIMS[v])k=v;Object.assign(rimFlip,JSON.parse(localStorage.getItem('s13flipvelg2')))}catch(e){}pickRim(k)}
 
 /* suspensi: hanya bodi yang mengayun, ban tetap napak */
 function suspension(dt,sp,v){
@@ -726,38 +728,59 @@ function cineUpdate(dt){cineT+=dt;const a=C.h+.8+cineT*.25;
 /* ===== KAMERA DIGITAL ===== */
 const dc={on:false,zoom:1,shoot:false};
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
-const vfc=$('vf').getContext('2d'),lo=mk(400,300),ch=mk(400,300),grain=mk(320,240),lx=lo.getContext('2d'),cx2=ch.getContext('2d');
-{const g=grain.getContext('2d'),d=g.createImageData(320,240);for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255;d.data.set([v,v,v,255],i)}g.putImageData(d,0,0)}
-function setDigi(v){dc.on=v;dc.zoom=1;$('dczoom').textContent='x1.0';document.body.classList.toggle('digi',v)}
+function setDigi(v){dc.on=v;dc.zoom=1;if(v)stampDate();$('dczoom').textContent='x1.0';document.body.classList.toggle('digi',v)}
 const tap=(id,fn)=>$(id).onpointerdown=e=>{e.preventDefault();e.stopPropagation();fn()};
 const zoomBy=d=>{dc.zoom=clamp(dc.zoom+d,1,4);$('dczoom').textContent='x'+dc.zoom.toFixed(1)};
 tap('KAM',()=>setDigi(!dc.on));tap('ZI',()=>zoomBy(.4));tap('ZO',()=>zoomBy(-.4));
 tap('SNAP',()=>{dc.shoot=true;if(snd){snd.shot('highpass',3200,.7,.04);setTimeout(()=>snd.shot('bandpass',1700,.6,.07),90)}});
-const bl=mk(160,120),blx=bl.getContext('2d',{willReadFrequently:true});let dcTick=0;
-function dcDraw(){
- if(dc.on&&!walk.on)setDigi(false);
- if(!dc.on||(++dcTick&1&&!dc.shoot))return;
- const src=renderer.domElement,r=$('vf').getBoundingClientRect(),k=src.width/innerWidth;
- lx.filter='saturate(1.45) contrast(1.08) brightness(1.02)';
- lx.drawImage(src,(r.left+8)*k,(r.top+8)*k,(r.width-16)*k,(r.height-16)*k,0,0,400,300);
- vfc.filter='none';vfc.globalCompositeOperation='source-over';vfc.globalAlpha=1;vfc.fillStyle='#000';vfc.fillRect(0,0,640,480);
- for(const[col,off]of[['#f00',1.2],['#0f0',0],['#00f',-1.2]]){cx2.globalCompositeOperation='source-over';cx2.drawImage(lo,0,0);
-  cx2.globalCompositeOperation='multiply';cx2.fillStyle=col;cx2.fillRect(0,0,400,300);vfc.globalCompositeOperation='lighter';vfc.filter='blur(.6px)';vfc.drawImage(ch,off,0,640,480)}
- vfc.filter='none';vfc.globalAlpha=.07;vfc.drawImage(ch,0,0,640,480); /* hijau sedikit lebih pop */
- cx2.globalCompositeOperation='source-over';cx2.drawImage(lo,0,0);cx2.globalCompositeOperation='multiply';cx2.fillStyle='#0f0';cx2.fillRect(0,0,400,300);vfc.drawImage(ch,0,0,640,480);
- vfc.globalCompositeOperation='soft-light';vfc.globalAlpha=.35;vfc.fillStyle='#ffc466';vfc.fillRect(0,0,640,480);
- const d=new Date(),date="'"+String(d.getFullYear()).slice(2)+' '+(d.getMonth()+1)+' '+d.getDate();
- /* bloom: hanya luminance di atas 0.55 */
- blx.drawImage(lo,0,0,160,120);const im=blx.getImageData(0,0,160,120),q=im.data;
- for(let i=0;i<q.length;i+=4){const f=Math.min(1,Math.max(0,((q[i]*.21+q[i+1]*.72+q[i+2]*.07)/255-.55)/.3));q[i]*=f;q[i+1]*=f;q[i+2]*=f}
- blx.putImageData(im,0,0);blx.font='bold 7px monospace';blx.textAlign='right';blx.fillStyle='#ff8c1a';blx.fillText(date,153,112);
- vfc.globalCompositeOperation='screen';for(const[px,a]of[[6,.85],[18,.7]]){vfc.filter='blur('+px+'px)';vfc.globalAlpha=a;vfc.drawImage(bl,0,0,640,480)}
- vfc.filter='none';vfc.globalCompositeOperation='overlay';vfc.globalAlpha=.1;vfc.drawImage(grain,-Math.random()*80,-Math.random()*60,800,600);
- vfc.globalCompositeOperation='source-over';vfc.globalAlpha=1;
- const v=vfc.createRadialGradient(320,240,170,320,240,430);v.addColorStop(0,'#0000');v.addColorStop(1,'#000a');vfc.fillStyle=v;vfc.fillRect(0,0,640,480);
- vfc.font='bold 26px monospace';vfc.textAlign='right';vfc.fillStyle='#ff9a2a';vfc.shadowColor='#ff5a00';vfc.shadowBlur=9;vfc.fillText(date,612,448);vfc.shadowBlur=0;
- if(dc.shoot){dc.shoot=false;const fl=$('flash');fl.style.transition='none';fl.style.opacity=1;requestAnimationFrame(()=>requestAnimationFrame(()=>{fl.style.transition='opacity .3s';fl.style.opacity=0}));
-  $('vf').toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='IMG_'+Date.now()+'.jpg';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},'image/jpeg',.9)}}
+tap('GRID',()=>{const off=document.body.classList.toggle('nogrid');try{localStorage.setItem('s13grid',off?'0':'1')}catch(e){}});
+try{if(localStorage.getItem('s13grid')==='0')document.body.classList.add('nogrid')}catch(e){}
+const dateCv=mk(640,360),dateTex=new T.CanvasTexture(dateCv);
+function stampDate(){const g=dateCv.getContext('2d'),d=new Date();g.clearRect(0,0,640,360);g.font='bold 24px monospace';g.textAlign='right';g.fillStyle='#ff9a2a';g.shadowColor='#ff5a00';
+ const t="'"+String(d.getFullYear()).slice(2)+' '+(d.getMonth()+1)+' '+d.getDate();for(const b of[14,5]){g.shadowBlur=b;g.fillText(t,612,332)}dateTex.needsUpdate=true}
+const quadScene=new T.Scene(),quadCam=new T.OrthographicCamera(-1,1,1,-1,0,1),quad=new T.Mesh(new T.PlaneGeometry(2,2));quad.frustumCulled=false;quadScene.add(quad);
+const pass=(frag,uniforms)=>new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'varying vec2 v;'+frag});
+const brightM=pass('uniform sampler2D t;void main(){vec3 c=texture2D(t,v).rgb;float l=dot(c,vec3(.21,.72,.07));gl_FragColor=vec4(c*clamp((l-.55)/.3,0.,1.),1.);}',{t:{value:null}});
+const blurM=pass('uniform sampler2D t;uniform vec2 d;void main(){vec3 c=texture2D(t,v).rgb*.227;c+=(texture2D(t,v+d*1.385).rgb+texture2D(t,v-d*1.385).rgb)*.316;c+=(texture2D(t,v+d*3.23).rgb+texture2D(t,v-d*3.23).rgb)*.07;gl_FragColor=vec4(c,1.);}',{t:{value:null},d:{value:new T.Vector2()}});
+const ccdM=pass(`uniform sampler2D t,b1,b2,td;uniform vec2 px;uniform float time;
+void main(){vec2 ca=(v-.5)*.0025,o=px*.6;
+ vec3 c=vec3(texture2D(t,v+ca).r,texture2D(t,v).g,texture2D(t,v-ca).b);
+ vec3 soft=(texture2D(t,v+vec2(o.x,0.)).rgb+texture2D(t,v-vec2(o.x,0.)).rgb+texture2D(t,v+vec2(0.,o.y)).rgb+texture2D(t,v-vec2(0.,o.y)).rgb)*.25;
+ c=mix(c,soft,.3);
+ float l=dot(c,vec3(.21,.72,.07));c=mix(vec3(l),c,1.45);c=(c-.5)*1.08+.5;c*=vec3(1.07,1.05,.9);
+ vec3 bloom=clamp(texture2D(b1,v).rgb*.85+texture2D(b2,v).rgb*.75,0.,1.);
+ c=1.-(1.-clamp(c,0.,1.))*(1.-bloom);
+ vec2 g=floor(v*vec2(640.,360.));c+=(fract(sin(dot(g+fract(time)*61.,vec2(12.9898,78.233)))*43758.5453)-.5)*.045;
+ c*=1.-smoothstep(.35,.75,length(v-.5))*.6;
+ vec4 s=texture2D(td,v);c=mix(c,s.rgb,s.a);
+ gl_FragColor=vec4(c,1.);}`,{t:{value:null},b1:{value:null},b2:{value:null},td:{value:dateTex},px:{value:new T.Vector2()},time:{value:0}});
+function targets(w,h){const q=[Math.max(1,w>>2),Math.max(1,h>>2)],mkT=()=>new T.WebGLRenderTarget(q[0],q[1],{depthBuffer:false});
+ return{w,h,main:new T.WebGLRenderTarget(w,h,{samples:2}),a:mkT(),b:mkT(),c:mkT(),dispose(){for(const r of[this.main,this.a,this.b,this.c])r.dispose()}}}
+function draw(mat,target){quad.material=mat;renderer.setRenderTarget(target);renderer.render(quadScene,quadCam)}
+function blur(from,tmp,to,rx){/* rx = jarak sebagai pecahan lebar, sama di LCD dan foto */
+ blurM.uniforms.t.value=from.texture;blurM.uniforms.d.value.set(rx,0);draw(blurM,tmp);
+ blurM.uniforms.t.value=tmp.texture;blurM.uniforms.d.value.set(0,rx*16/9);draw(blurM,to)}
+function digiFrame(rt){
+ renderer.setRenderTarget(rt.main);renderer.render(scene,camera);
+ brightM.uniforms.t.value=rt.main.texture;draw(brightM,rt.a);
+ blur(rt.a,rt.b,rt.a,.0035);blur(rt.a,rt.b,rt.c,.0105);
+ const u=ccdM.uniforms;u.t.value=rt.main.texture;u.b1.value=rt.a.texture;u.b2.value=rt.c.texture;u.px.value.set(1/rt.w,1/rt.h);u.time.value=performance.now()/1000}
+let live=null;
+function savePhoto(){
+ const W=1280,H=720,rt=targets(W,H),out=new T.WebGLRenderTarget(W,H,{depthBuffer:false}),buf=new Uint8Array(W*H*4);
+ digiFrame(rt);draw(ccdM,out);renderer.readRenderTargetPixels(out,0,0,W,H,buf);rt.dispose();out.dispose();
+ const cv=mk(W,H),g=cv.getContext('2d'),im=g.createImageData(W,H),row=W*4;
+ for(let y=0;y<H;y++)im.data.set(buf.subarray((H-1-y)*row,(H-y)*row),y*row);g.putImageData(im,0,0);
+ cv.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='IMG_'+Date.now()+'.jpg';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},'image/jpeg',.92)}
+function dcRender(){
+ const el=$('vf'),r=el.getBoundingClientRect(),x=r.left+el.clientLeft,y=r.top+el.clientTop,w=el.clientWidth,h=el.clientHeight,k=renderer.getPixelRatio(),pw=Math.round(w*k),ph=Math.round(h*k),aspect=camera.aspect;
+ if(!live||live.w!==pw||live.h!==ph){if(live)live.dispose();live=targets(pw,ph)}
+ camera.aspect=16/9;camera.updateProjectionMatrix();
+ if(dc.shoot){dc.shoot=false;savePhoto();const fl=$('flash');fl.style.transition='none';fl.style.opacity=1;requestAnimationFrame(()=>requestAnimationFrame(()=>{fl.style.transition='opacity .3s';fl.style.opacity=0}))}
+ digiFrame(live);
+ renderer.setRenderTarget(null);renderer.setClearColor(0x000000,1);renderer.clear();
+ renderer.setViewport(x,innerHeight-y-h,w,h);quad.material=ccdM;renderer.autoClear=false;renderer.render(quadScene,quadCam);renderer.autoClear=true;
+ renderer.setViewport(0,0,innerWidth,innerHeight);camera.aspect=aspect;camera.updateProjectionMatrix()}
 
 /* ===== KAMERA BEBAS ===== */
 const MODES=['CHASE','JAUH','HOOD','BUMPER','RODA DEPAN','SAMPING TRACKING','ORBIT BEBAS','ATAS'];
@@ -831,7 +854,8 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  $('kmh').textContent=Math.round(sp*3.6);const bar=$('rpm').firstChild;bar.style.width=rpm/75+'%';bar.style.background=rpm>6800?'#ff4136':'#3be07a';
  const tl=$('tele');tl.style.display=$('dbg').style.display==='block'?'block':'none';
  tl.textContent='slip '+slipDeg.toFixed(0)+'° | '+(sp*3.6).toFixed(0)+' km/h | drift '+(C.drift?'ON':'off')+(audioErr?' | '+audioErr:'');
- renderer.render(scene,camera);dcDraw()}
+ if(dc.on&&!walk.on)setDigi(false);
+ if(dc.on)dcRender();else renderer.render(scene,camera)}
 
 /* ===== LAYAR ===== */
 function onResize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight)}
