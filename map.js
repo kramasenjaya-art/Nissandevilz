@@ -66,8 +66,7 @@ if(!TG){
 const DM=c=>pbr('gen',c,T.DoubleSide);
 const asph=pbr('asp',0xffffff,T.DoubleSide),white=DM(0xf0f0f0),grass=pbr('grs',0xffffff,T.DoubleSide),slope=pbr('grs',0xbbbbbb,T.DoubleSide);
 ribbon(i=>at(i,-7),i=>at(i,7),asph);
-for(const s of[-1,1]){ribbon(i=>at(i,s*6.2,.03),i=>at(i,s*6.6,.03),white);ribbon(i=>at(i,s*7),i=>at(i,s*10.8,-.02),grass);
- ribbon(i=>at(i,s*10.8,-.02),i=>{const p=at(i,s*21);p.y=-2;return p},slope)}
+for(const s of[-1,1]){ribbon(i=>at(i,s*6.2,.03),i=>at(i,s*6.6,.03),white);ribbon(i=>at(i,s*7),i=>at(i,s*10.8,-.02),grass);}
 const ground=new T.Mesh(new T.PlaneGeometry(1400,1400),pbr('grs',0xd0d0d0));{const u=ground.geometry.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,u.getX(i)*280,u.getY(i)*280)}ground.receiveShadow=true;ground.rotation.x=-Math.PI/2;ground.position.y=-2.05;scene.add(ground);
 
 }
@@ -77,6 +76,38 @@ function lampFx(p,g){const s=new T.Sprite(glowM);s.position.copy(p);s.scale.setS
 /* ===== PARKIR INFIELD ===== */
 const PK=TG?{i:0,ex:1e9,ez:0,H:0}:(()=>{const i=near(-70,24),p=pts[i];return{i,ex:p.x,ez:p.z,H:p.y,x0:p.x+16,x1:p.x+56,z0:p.z-16,z1:p.z+18}})(),obst=[];
 function inPark(x,z,m=0){if(TG)return parkAt(x,z,m);return(x>PK.x0+m&&x<PK.x1-m&&z>PK.z0+m&&z<PK.z1-m)||(x>PK.ex&&x<=PK.x0+m+.5&&Math.abs(z-PK.ez)<5-m)}
+
+/* ===== MEDAN EBISU: satu fungsi tinggi untuk mesh tanah dan semua objek ===== */
+let tanah=()=>0;
+if(!TG){
+const ST=5,xs=pts.map(p=>p.x),zs=pts.map(p=>p.z),X0=Math.min(...xs)-140,Z0=Math.min(...zs)-140,
+ NXg=Math.ceil((Math.max(...xs)+140-X0)/ST),NZg=Math.ceil((Math.max(...zs)+140-Z0)/ST),G=new Float32Array((NXg+1)*(NZg+1));
+const halus=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+const dalam=(x,z)=>{let c=false;for(let i=0,j=N-1;i<N;j=i++){const a=pts[i],b=pts[j];if((a.z>z)!==(b.z>z)&&x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x)c=!c}return c};
+const jalan=(i,x,z)=>Y(i,(x-pts[i].x)*rgt[i].x+(z-pts[i].z)*rgt[i].z);
+const hitung=(x,z)=>{let bd=1e9,bi=0,sw=0,sh=0,low=1e9;
+ for(let i=0;i<N;i++){const p=pts[i],d2=(p.x-x)**2+(p.z-z)**2,w=1/(d2+25)**2;sw+=w;sh+=w*p.y;if(d2<bd){bd=d2;bi=i}if(d2<196)low=Math.min(low,jalan(i,x,z))}
+ const d=Math.sqrt(bd);let h=sh/sw;h+=(jalan(bi,x,z)-h)*(1-halus((d-14)/16));
+ if(d<14)h=Math.min(h,low)-.15;
+ if(!dalam(x,z))h+=(-2-h)*halus((d-45)/90); /* plateau 45 m, lalu turun landai */
+ const px=Math.max(PK.x0-x,0,x-PK.x1),pz=Math.max(PK.z0-z,0,z-PK.z1),qx=Math.max(PK.ex-x,0,x-PK.x0),qz=Math.max(Math.abs(z-PK.ez)-5,0),dp=Math.min(Math.hypot(px,pz),Math.hypot(qx,qz));
+ if(d>=14)h+=(PK.H-.15-h)*(1-halus((dp-6)/14));else if(dp<6)h=Math.min(h,PK.H-.15);
+ return h};
+for(let b=0;b<=NZg;b++)for(let a=0;a<=NXg;a++)G[b*(NXg+1)+a]=a&&b&&a<NXg&&b<NZg?hitung(X0+a*ST,Z0+b*ST):-2;
+const H=(a,b)=>G[clamp(b,0,NZg)*(NXg+1)+clamp(a,0,NXg)];
+/* tinggi persis di permukaan yang dirender: parkiran, rumput tepi jalan, atau segitiga mesh */
+tanah=(x,z)=>{if(inPark(x,z))return PK.H;
+ const i=near(x,z);if(Math.hypot(x-pts[i].x,z-pts[i].z)<=10.8)return jalan(i,x,z)-.02;
+ const fx=(x-X0)/ST,fz=(z-Z0)/ST;if(fx<0||fz<0||fx>=NXg||fz>=NZg)return-2;
+ const a=Math.floor(fx),b=Math.floor(fz),u=fx-a,v=fz-b;
+ return u+v<=1?H(a,b)+(H(a+1,b)-H(a,b))*u+(H(a,b+1)-H(a,b))*v:H(a+1,b+1)+(H(a,b+1)-H(a+1,b+1))*(1-u)+(H(a+1,b)-H(a+1,b+1))*(1-v)};
+const mat=pbr('grs',0xffffff),K=18;
+for(let cz=0;cz<NZg;cz+=K)for(let cx=0;cx<NXg;cx+=K){const w=Math.min(K,NXg-cx),h=Math.min(K,NZg-cz),v=[],nr=[],uv=[],ix=[];
+ for(let b=cz;b<=cz+h;b++)for(let a=cx;a<=cx+w;a++){const x=X0+a*ST,z=Z0+b*ST,m=V(H(a-1,b)-H(a+1,b),2*ST,H(a,b-1)-H(a,b+1)).normalize();v.push(x,H(a,b),z);nr.push(m.x,m.y,m.z);uv.push(x/5,z/5)}
+ for(let b=0;b<h;b++)for(let a=0;a<w;a++){const n=b*(w+1)+a,m=n+w+1;ix.push(n,m,n+1,n+1,m,m+1)}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('normal',new T.Float32BufferAttribute(nr,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ix);
+ const mesh=new T.Mesh(g,mat);mesh.receiveShadow=true;scene.add(mesh)}
+}
 
 /* ===== PROPS ===== */
 function inst(geo,color,list,mat){const cells=new Map(),o=new T.Object3D(),c=new T.Color(),mt=mat||pbr('gen'),cast=list.length<1500;geo.computeBoundingSphere();const small=geo.boundingSphere.radius<.46;
@@ -88,20 +119,21 @@ if(!TG){
 const tires=[],walls=[],cones=[];
 for(let i=0;i<N;i+=2){const turn=tan[i].angleTo(tan[(i+8)%N])>.09;
  for(const s of[-1,1]){const concrete=!turn||Math.abs(i-turnI)*DS<30,q=at(i,s*10.4),n=pts[near(q.x,q.z)];if(Math.hypot(q.x-n.x,q.z-n.z)<9.5||(q.x>PK.ex&&q.x<PK.ex+15&&Math.abs(q.z-PK.ez)<6))continue;
-  if(concrete){if(i%4===0){const m=box(.6,1.1,DS*4.1,(i%16<8)?0xbfc2c4:0xa9acb0,0,0,0);m.material=pbr('conc',0xeeeeee);m.position.copy(at(i,s*10.3,.5));m.rotation.y=Math.atan2(tan[i].x,tan[i].z)}}
-  else for(let h=0;h<3;h++)tires.push({p:at(i,s*10.4,.18+h*.34),c:[0x151515,0xeeeeee,0xc4201c][(i/2|0)%3]})}
- if(turn&&i%8===0)cones.push({p:at(i,(tan[i].x*tan[(i+8)%N].z-tan[i].z*tan[(i+8)%N].x)>0?6.9:-6.9,.35)})}
+  if(concrete){if(i%4===0){const m=box(.6,1.1,DS*4.1,(i%16<8)?0xbfc2c4:0xa9acb0,0,0,0);m.material=pbr('conc',0xeeeeee);m.position.copy(at(i,s*10.3));m.position.y=tanah(m.position.x,m.position.z)+.55;m.rotation.y=Math.atan2(tan[i].x,tan[i].z)}}
+  else for(let h=0;h<3;h++)tires.push({p:V(q.x,tanah(q.x,q.z)+.165+h*.34,q.z),c:[0x151515,0xeeeeee,0xc4201c][(i/2|0)%3]})}
+ if(turn&&i%8===0){const p=at(i,(tan[i].x*tan[(i+8)%N].z-tan[i].z*tan[(i+8)%N].x)>0?6.9:-6.9);p.y=tanah(p.x,p.z)+.35;cones.push({p})}}
 inst(new T.CylinderGeometry(.55,.55,.33,10),0x151515,tires);
 inst(new T.ConeGeometry(.25,.7,8),0xff7a12,cones);
 const trunks=[],leaves=[];
-for(let n=0;n<2500&&leaves.length<520;n++){const x=rnd(-170,180),z=rnd(-140,160),i=near(x,z),d=Math.hypot(x-pts[i].x,z-pts[i].z);if(d<22||(x>PK.x0-8&&x<PK.x1+8&&z>PK.z0-8&&z<PK.z1+8))continue;
- const s=rnd(.8,1.7);trunks.push({p:V(x,-2+1.2*s,z),s});leaves.push({p:V(x,-2+4.6*s,z),s,c:[0x2f6b2a,0x3d7d2c,0x285c30][n%3]})}
+for(let n=0;n<6000&&leaves.length<380;n++){const x=rnd(-170,180),z=rnd(-140,160),i=near(x,z),d=Math.hypot(x-pts[i].x,z-pts[i].z);if(d<22||(x>PK.x0-8&&x<PK.x1+8&&z>PK.z0-8&&z<PK.z1+8))continue;
+ if(Math.hypot(tanah(x+3,z)-tanah(x-3,z),tanah(x,z+3)-tanah(x,z-3))/6>.1)continue; /* terlalu miring, cari titik lain */
+ const s=rnd(.8,1.7),y=tanah(x,z);trunks.push({p:V(x,y+1.3*s,z),s});leaves.push({p:V(x,y+4.7*s,z),s,c:[0x2f6b2a,0x3d7d2c,0x285c30][n%3]})}
 function pohonGeo(d){ /* d = jarak pusat batang ke pusat daun */
  const W={p:[],n:[],u:[]},D={p:[],n:[],u:[]},up=V(0,1,0);
  const batang=(a,b,r0,r1)=>{const v=b.clone().sub(a),g=new T.CylinderGeometry(r1,r0,v.length(),4,1,true).toNonIndexed();
   g.applyQuaternion(new T.Quaternion().setFromUnitVectors(up,v.clone().normalize()));g.translate((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);
   W.p.push(...g.attributes.position.array);W.n.push(...g.attributes.normal.array);W.u.push(...g.attributes.uv.array)};
- const rumpun=c=>{for(let i=0;i<12;i++){const o=V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize(),m=c.clone().addScaledVector(o,rnd(.25,.85)),
+ const rumpun=c=>{for(let i=0;i<9;i++){const o=V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize(),m=c.clone().addScaledVector(o,rnd(.25,.85)),
   a=V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize().multiplyScalar(.38),b=V().crossVectors(a,o).setLength(.2),
   q=[m.clone().add(a),m.clone().add(b),m.clone().sub(a),m.clone().sub(b)],nr=o.clone().add(up).normalize();
   for(const k of[0,1,2,0,2,3,0,2,1,0,3,2]){D.p.push(q[k].x,q[k].y,q[k].z);D.n.push(nr.x,nr.y,nr.z);D.u.push(k>1?1:0,k%3?1:0)}}};
@@ -112,8 +144,8 @@ function pohonGeo(d){ /* d = jarak pusat batang ke pusat daun */
  const geo=(s,dy)=>{const g=new T.BufferGeometry();for(const[n,a,z]of[['position',s.p,3],['normal',s.n,3],['uv',s.u,2]])g.setAttribute(n,new T.Float32BufferAttribute(a,z));g.translate(0,dy,0);return g};
  return[geo(W,0),geo(D,-d)]}
 {const[k,d]=pohonGeo(3.4);inst(k,0x6b4a2b,trunks);inst(d,0x2f6b2a,leaves)}
-for(let k=0;k<16;k++){const a=k/16*6.283,r=rnd(230,290),h=new T.Mesh(new T.SphereGeometry(1,16,10),M(k%2?0x547f4a:0x46704a));h.scale.set(rnd(80,140),rnd(35,80),rnd(80,140));h.position.set(Math.cos(a)*r,-8,Math.sin(a)*r);scene.add(h)}
-for(let i=10;i<N;i+=40){const p=at(i,-12),n=pts[near(p.x,p.z)];if(Math.hypot(p.x-n.x,p.z-n.z)<10)continue;box(.25,9,.25,0x777d85,p.x,p.y+4,p.z);lampFx(V(p.x,p.y+8.6,p.z),at(i,-7,.12))}
+for(let k=0;k<16;k++){const a=k/16*6.283,r=rnd(380,440),h=new T.Mesh(new T.SphereGeometry(1,16,10),M(k%2?0x547f4a:0x46704a));h.scale.set(rnd(80,140),rnd(35,80),rnd(80,140));h.position.set(Math.cos(a)*r,-8,Math.sin(a)*r);scene.add(h)}
+for(let i=10;i<N;i+=40){const p=at(i,-12),n=pts[near(p.x,p.z)];if(Math.hypot(p.x-n.x,p.z-n.z)<10)continue;const y=tanah(p.x,p.z);box(.25,9,.25,0x777d85,p.x,y+4.5,p.z);lampFx(V(p.x,y+9.1,p.z),at(i,-7,.12))}
 /* tribun di luar lurus start */
 {const g=new T.Group(),h=pts[startI].y;g.position.copy(pts[startI]);g.rotation.y=Math.atan2(tan[startI].x,tan[startI].z)+Math.PI;scene.add(g);
  for(let r=0;r<4;r++){const x=-14-r*1.6,top=.6+r*.8;box(1.6,top+h+2,18,0x9aa0a8,x,(top-h-2)/2,0,g);
@@ -196,7 +228,7 @@ if(TG){
  for(let i=0;i<N-1;i++){const q=-mtn[i],yaw=Math.atan2(tan[i].x,tan[i].z);
   if(!parkOf(i,q)){rail.push({p:at(i,q*6.5,.7),r:yaw});if(i%2===0)post.push({p:at(i,q*6.6,.4)});if(i%3===0)refl.push({p:at(i,q*6.42,.8),r:yaw})}
   for(const e of[-1,1]){const pk=parkOf(i,e);
-   if(i%3===0){const u=e*(pk?rnd(23,27):rnd(9,12)),k=pk?0:mtn[i]===e?4.6:-4,sc=rnd(.8,1.5),p=at(i,u,k),n=find0(p,i);if(n>8){trunk.push({p:V(p.x,p.y+1*sc,p.z),s:sc});pine.push({p:V(p.x,p.y+3.9*sc,p.z),s:sc})}}
+   if(i%3===0){const u=e*(pk?rnd(23,27):rnd(9,12)),k=pk?0:mtn[i]===e?4.6:-4,sc=rnd(.8,1.5),p=at(i,u,k),n=find0(p,i);if(n>8){trunk.push({p:V(p.x,p.y+1.3*sc,p.z),s:sc});pine.push({p:V(p.x,p.y+4.2*sc,p.z),s:sc})}}
    if(Math.random()<.3)bush.push({p:at(i,e*rnd(5.9,6.4),.15),s:rnd(.5,1),r:rnd(0,6)});
    if(Math.random()<.5)for(let k=0;k<3;k++)tall.push({p:at(i,e*rnd(5.2,6.5),.25),s:rnd(.5,i%40<8?1.8:1),r:rnd(0,6)});
    for(let k=0;k<2;k++)leaf.push({p:at(i,e*rnd(3.9,5.2),.06),r:rnd(0,6),s:rnd(.6,1.3),c:[0x9a6a24,0x7a4a1c,0xb08a30][(i+k)%3]});
