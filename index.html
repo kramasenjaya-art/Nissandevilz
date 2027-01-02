@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>D1GP - Ebisu Minami</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none;font-family:system-ui,sans-serif;color:#fff}
+canvas{display:block}
+.hud{position:fixed;text-shadow:0 2px 4px #000;pointer-events:none;font-style:italic;font-weight:800}
+#title{left:50%;top:6px;transform:translateX(-50%);font-size:13px;white-space:nowrap}
+#sc{left:calc(14px + env(safe-area-inset-left));top:8px}
+#score{font-size:30px}#mult{font-size:40px;color:#ffd21f;line-height:1}
+#sp{right:calc(14px + env(safe-area-inset-right));top:8px;text-align:right}
+#kmh{font-size:40px;line-height:1}
+#rpm{width:140px;height:8px;background:#0008;margin-top:4px}#rpm i{display:block;height:100%;width:0;background:#3be07a}
+.b{position:fixed;display:flex;align-items:center;justify-content:center;border:2px solid #fff9;background:#0004;border-radius:18px;font-weight:800;font-size:15px;touch-action:none}
+.b.on{background:#fff6}
+.big{width:min(13vw,88px);height:min(21vh,80px)}
+#L,#R{bottom:18px;font-size:30px}#L{left:calc(16px + env(safe-area-inset-left))}#R{left:calc(26px + env(safe-area-inset-left) + min(13vw,88px))}
+#GAS,#HB{right:calc(16px + env(safe-area-inset-right))}
+#BRK,#DRF{right:calc(26px + env(safe-area-inset-right) + min(13vw,88px))}
+#GAS,#BRK{bottom:18px}#HB,#DRF{bottom:calc(28px + min(21vh,80px))}
+#GAS{border-color:#3be07a}#BRK{border-color:#ff5a4f}#HB,#DRF{border-color:#ffd21f}
+.sm{top:30px;width:44px;height:34px;border-radius:9px}
+#RST{left:calc(50% - 50px)}#CAM{left:calc(50% + 6px)}
+#rot{display:none;position:fixed;inset:0;background:#000e;align-items:center;justify-content:center;font-size:20px;z-index:9;text-align:center;padding:20px}
+@media(orientation:portrait){#rot{display:flex}}
+#load{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);max-width:80%;text-align:center;font-size:22px;font-weight:800;text-shadow:0 2px 4px #000;pointer-events:none;word-break:break-word}
+#dbg{position:fixed;left:8px;top:92px;width:190px;max-height:32vh;overflow:auto;background:#000c;font:10px/1.35 monospace;padding:6px;white-space:pre-wrap;word-break:break-all;touch-action:pan-y;z-index:5;display:none}
+#tele{position:fixed;left:50%;top:76px;transform:translateX(-50%);font:12px monospace;background:#000b;padding:3px 8px;display:none;white-space:nowrap;pointer-events:none}
+#credit{position:fixed;left:50%;bottom:calc(4px + env(safe-area-inset-bottom));transform:translateX(-50%);font:9px system-ui,sans-serif;color:#fffc;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap}
+#hp{position:fixed;right:calc(14px + env(safe-area-inset-right));top:92px;width:40px;height:66px;pointer-events:none}
+#hp i{position:absolute;border:1px solid #000a;border-radius:4px}#z_front,#z_back{left:8px;width:24px;height:14px}#z_front{top:0}#z_back{bottom:0}
+#z_left,#z_right{top:16px;width:11px;height:34px}#z_left{left:8px}#z_right{right:8px}
+#FIT{right:calc(10px + env(safe-area-inset-right));top:166px;width:auto;padding:0 8px;font-size:11px}
+#fitp,#camp{position:fixed;display:none;z-index:8;left:50%;top:4px;transform:translateX(-50%);width:min(340px,46vw);max-height:54dvh;overflow:auto;touch-action:pan-y;grid-template-columns:1fr 1fr 1fr;gap:4px;padding:8px;background:#000d;border-radius:10px;color:#fff;font:700 10px system-ui,sans-serif}
+#fitp label,#camp label{grid-column:1/-1}#fitp b,#camp b{float:right;color:#ffd21a}#fitp input,#camp input{width:100%;height:22px;accent-color:#c4161c}#fitp button,#camp button{font:800 9px system-ui;padding:7px 2px;background:#c4161c;color:#fff;border:0;border-radius:6px}#fitp button:last-child,#camp button:last-child{grid-column:1/-1;background:#555}
+#rimmsg{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);font:11px system-ui,sans-serif;color:#ffd21a;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap}
+#LOG{left:calc(50% - 106px)}#FLIP{left:calc(50% + 62px);font-size:11px}
+html,body{width:100dvw;height:100dvh;overscroll-behavior:none;position:fixed}
+canvas{width:100dvw!important;height:100dvh!important;touch-action:none}
+#L,#R,#GAS,#BRK{bottom:calc(18px + env(safe-area-inset-bottom))}#HB,#DRF{bottom:calc(28px + min(21vh,80px) + env(safe-area-inset-bottom))}
+.sm{top:calc(30px + env(safe-area-inset-top))}
+#FS{left:calc(50% - 162px)}#MUTE{left:calc(50% + 118px)}
+#start{position:fixed;inset:0;z-index:10;background:#0006;display:flex;align-items:flex-end;justify-content:center;padding-bottom:22dvh}
+#start{gap:12px;flex-wrap:wrap;align-content:flex-end}#start [data-w]{font-size:15px;padding:10px 18px}#tm{left:50%;top:26px;transform:translateX(-50%);font:italic 800 13px system-ui;white-space:nowrap;display:none}
+#start button{font:900 italic 22px system-ui,sans-serif;color:#fff;background:#c4161c;border:3px solid #fff;border-radius:14px;padding:20px 28px}
+#load{z-index:11}
+.act{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:none;font:900 16px system-ui,sans-serif;color:#fff;background:#c4161ccc;border:2px solid #fff;border-radius:12px;padding:12px 24px;touch-action:none}
+#joy,#RUN{position:fixed;display:none;border:2px solid #fff9;border-radius:50%;background:#0004;touch-action:none;bottom:calc(22px + env(safe-area-inset-bottom));z-index:6}
+#joy{left:calc(22px + env(safe-area-inset-left));width:120px;height:120px}
+#joy i{position:absolute;left:36px;top:36px;width:44px;height:44px;border-radius:50%;background:#fffb;pointer-events:none}
+#RUN{right:calc(22px + env(safe-area-inset-right));width:82px;height:82px;line-height:78px;text-align:center;font:900 14px/78px system-ui,sans-serif;color:#fff}
+#RUN.on{background:#c4161ccc}
+body.walk .hud,body.walk .b,body.walk #hp,body.walk #dbg,body.walk #tele{display:none!important}
+#CINE{bottom:calc(84px + env(safe-area-inset-bottom))}
+body.cine .hud,body.cine .b,body.cine #hp,body.cine #dbg,body.cine #tele,body.cine #credit{display:none!important}
+body.walk #joy,body.walk #RUN{display:block}
+#vf,#dcui{position:fixed;display:none;left:50%;top:50%;transform:translate(-50%,-50%);width:min(135dvh,70vw);height:min(75.9375dvh,39.375vw);pointer-events:none}
+#vf{z-index:3;border:8px solid #2a2a2a;border-radius:12px;box-shadow:0 0 0 2px #888,0 0 0 100vmax #000d}
+#dcui{z-index:4;font:700 13px monospace;color:#fff;text-shadow:1px 1px 0 #000}#dcui>*{position:absolute;top:16px}#dcui span{left:18px;color:#ff4a3a}#dcui b{left:45%}#dcui span:last-child{left:auto;right:18px;color:#fff}
+.dc{position:fixed;display:none;z-index:7;right:calc(10px + env(safe-area-inset-right));width:74px;padding:9px 0;text-align:center;font:800 11px system-ui,sans-serif;color:#fff;background:#222d;border:2px solid #fff8;border-radius:10px;touch-action:none}
+#KAM{top:8px}#ZI{top:52px}#ZO{top:96px}#SNAP{top:144px;background:#c4161c;padding:15px 0}
+#vf .g{position:absolute;background:#fff6}#vf .v{top:0;bottom:0;width:1px}#vf .h{left:0;right:0;height:1px}#vf .d{left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%}body.nogrid #vf .g{display:none}
+#GRID{top:198px}
+body.walk #KAM{display:block}body.digi #vf,body.digi #dcui,body.digi .dc{display:block}body.digi #ENTER{display:none!important}
+#flash{position:fixed;inset:0;z-index:12;background:#fff;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="hud" id="title">D1GP - EBISU MINAMI</div>
+<div class="hud" id="tm"></div><div class="hud" id="sc"><div id="score">0</div><div id="mult">x1</div></div>
+<div class="hud" id="sp"><div id="kmh">0</div><div>KM/H</div><div id="rpm"><i></i></div></div>
+<div class="b big" id="L">◀</div><div class="b big" id="R">▶</div>
+<div class="b big" id="GAS">GAS</div><div class="b big" id="BRK">REM</div>
+<div class="b big" id="HB">H.BRAKE</div><div class="b big" id="DRF">DRIFT</div>
+<div class="b sm" id="RST">R</div><div class="b sm" id="CAM">📷</div>
+<div id="load">Loading S13...</div>
+<div id="dbg"></div><div id="tele"></div><div class="b sm" id="LOG">LOG</div><div class="b sm" id="FLIP">BALIK</div>
+<div class="b sm" id="FS">⛶</div><div class="b sm" id="MUTE">🔊</div><div id="start"><button data-w="0">SIANG</button><button data-w="1">SORE</button><button data-w="2">MALAM</button><div style="width:100%"></div><button data-map="0">EBISU MINAMI</button><button data-map="1">TOUGE AKINA</button></div>
+<div id="credit">Engine sound: vinish.dev CC BY 4.0</div>
+<div id="hp"><i id="z_front"></i><i id="z_left"></i><i id="z_right"></i><i id="z_back"></i></div>
+<div id="EXIT" class="act">KELUAR</div><div id="ENTER" class="act">MASUK</div>
+<div id="CINE" class="act">SINEMATIK</div><div id="STOPC" class="act">✕ KELUAR</div>
+<div id="joy"><i></i></div><div id="RUN">LARI</div>
+<div class="b sm" id="FIT">FITMENT</div><div id="fitp"></div><div id="camp"></div><div id="rimmsg"></div>
+<div id="vf"><i class="g v" style="left:33.33%"></i><i class="g v" style="left:66.66%"></i><i class="g h" style="top:33.33%"></i><i class="g h" style="top:66.66%"></i><i class="g d"></i></div><div id="dcui"><span>● REC</span><b id="dczoom">x1.0</b><span>▮▮▮▯</span></div><div id="flash"></div>
+<div id="KAM" class="dc">KAMERA</div><div id="ZI" class="dc">ZOOM +</div><div id="ZO" class="dc">ZOOM −</div><div id="SNAP" class="dc">JEPRET</div><div id="GRID" class="dc">GRID</div>
+<div id="rot">Putar HP ke posisi landscape</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script>addEventListener('error',e=>{const l=document.getElementById('load');l.style.display='block';l.style.color='#ff6a5a';l.textContent='Error: '+(e.message||'gagal memuat script '+((e.target&&e.target.src)||'/ Three.js, cek internet'))},true);</script>
+<script type="module">
+const BASE='https://cdn.jsdelivr.net/gh/kramasenjaya-art/Nissandevilz@main/';
+// Potongan dari semua file disusun lagi sesuai urutan asli, lalu dijalankan sebagai satu modul.
+try{
+ const teks=await Promise.all(['fisika','map','mobil','kamera','ui'].map(async n=>{const r=await fetch(BASE+n+'.js');if(!r.ok)throw new Error(n+'.js HTTP '+r.status);return r.text()}));
+ const bagian=teks.flatMap(t=>t.split(/^\/\/#BAGIAN /m).slice(1)).map(p=>[parseInt(p),p.slice(p.indexOf('\n')+1)]).sort((a,b)=>a[0]-b[0]);
+ await import(URL.createObjectURL(new Blob([bagian.map(p=>p[1]).join('')],{type:'text/javascript'})));
+}catch(e){const l=document.getElementById('load');l.style.display='block';l.style.color='#ff6a5a';l.textContent='Error: '+e.message}
+</script>
+</body>
+</html>
